@@ -1,0 +1,41 @@
+# ==============================================================================
+# SpaceY-OS VPS Edge Spooler systemd 服务模板（可选：无 Docker 极简原生部署）
+# 目标路径：/etc/systemd/system/spacey-edge-spooler.service
+# 前置准备：
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin spacey-spooler
+#   sudo mkdir -p /var/lib/spacey-edge-spooler /etc/spacey
+#   sudo chown spacey-spooler:spacey-spooler /var/lib/spacey-edge-spooler
+#   sudo chmod 700 /var/lib/spacey-edge-spooler
+#   sudo cp services/edge-spooler/.env.example /etc/spacey/edge-spooler.env
+#   sudo chown root:spacey-spooler /etc/spacey/edge-spooler.env
+#   sudo chmod 640 /etc/spacey/edge-spooler.env
+# ==============================================================================
+
+[Unit]
+Description=SpaceY-OS VPS Edge Spooler (HTTP-to-SMTP SQLite Persistent Queue)
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=spacey-spooler
+Group=spacey-spooler
+WorkingDirectory=/opt/spacey-os/services/edge-spooler
+EnvironmentFile=/etc/spacey/edge-spooler.env
+Environment="NODE_ENV=production"
+Environment="NODE_OPTIONS=--max-old-space-size=64 --no-warnings=ExperimentalWarning"
+ExecStart=/usr/bin/node /opt/spacey-os/services/edge-spooler/dist/src/index.js
+Restart=always
+RestartSec=3
+
+# 1C2G VPS 内存保护与最小权限沙箱
+MemoryHigh=80M
+MemoryMax=120M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/spacey-edge-spooler
+
+[Install]
+WantedBy=multi-user.target

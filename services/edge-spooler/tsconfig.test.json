@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist-test",
+    "rootDir": "../..",
+    "declaration": false
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "../../workers/email-inbound/src/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", "dist-test"]
+}

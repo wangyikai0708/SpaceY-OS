@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-test/
+data/
+.env
+.env.local
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.eml
+*.tmp
+*.log

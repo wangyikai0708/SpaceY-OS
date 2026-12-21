@@ -1,0 +1,40 @@
+# ==============================================================================
+# SpaceY-OS Cloudflare Email Worker 配置模板（T3 / EMAIL-4）
+# 使用说明：
+#   1. 将 EDGE_INGEST_URL 改为你的实际 VPS Caddy 入口（如 https://ingest.skotor.com:8443/ingest）
+#   2. 严禁将 EDGE_HMAC_SECRET 写入本文件！请通过命令注入机密：
+#        npx wrangler secret put EDGE_HMAC_SECRET
+#   3. 可选：绑定 Cloudflare KV 命名空间以在边缘零 RTT 校验收件人白名单；
+#      若未绑定 KV 且未配置 ALLOWED_RECIPIENTS，将自动走 WHITELIST_MODE=auto 回退至
+#      VPS /ingest/check 预检，仍可在上传邮件正文前于边缘 550 拒收非法地址。
+# ==============================================================================
+
+name = "spacey-email-inbound"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[vars]
+# VPS Edge Spooler 入站接收完整 URL（路径须为 /ingest）
+EDGE_INGEST_URL = "https://ingest.example.com:8443/ingest"
+
+# 白名单校验模式：
+# - auto（默认）：优先查 KV / ALLOWED_RECIPIENTS，均未配置时自动调用 VPS /ingest/check 预检
+# - local：仅查 KV 与 ALLOWED_RECIPIENTS（零额外网络 RTT，严格 <1ms CPU）
+# - remote：始终先调用 VPS /ingest/check 预检（适合不建 KV、仅由 BFF 同步 VPS 白名单的场景）
+WHITELIST_MODE = "auto"
+
+# 是否支持 RFC 5233 子地址（如 hi+github@skotor.com -> hi@skotor.com，与 Stalwart 对齐）
+ALLOW_SUBADDRESSING = "true"
+
+# 单封邮件体积上限（字节，默认 25 MiB = 26214400，与 Cloudflare Email Routing 限制一致）
+MAX_MESSAGE_BYTES = "26214400"
+
+# 可选：阶段一 MVP 快速测试用的静态白名单（逗号分隔，生产建议改用 KV 或 remote 模式）
+ALLOWED_RECIPIENTS = ""
+
+# --- 可选：Cloudflare KV 白名单缓存绑定（推荐生产开启）---
+# 创建命令：npx wrangler kv namespace create RECIPIENT_WHITELIST_KV
+# 创建后取消下方注释并填入返回的 id：
+# [[kv_namespaces]]
+# binding = "RECIPIENT_WHITELIST_KV"
+# id = "REPLACE_WITH_KV_NAMESPACE_ID"
