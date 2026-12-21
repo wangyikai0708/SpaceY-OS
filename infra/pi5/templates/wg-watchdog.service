@@ -1,0 +1,12 @@
+[Unit]
+Description=SpaceY-OS WireGuard Tunnel Watchdog (Pi5 -> VPS)
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/spacey/wg-watchdog.env
+ExecStart=/usr/local/sbin/spacey-wg-watchdog.sh
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=45s

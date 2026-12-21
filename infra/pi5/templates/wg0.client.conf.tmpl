@@ -1,0 +1,15 @@
+# SpaceY-OS WireGuard Client 配置模板（树莓派 5 ARM64 家庭内网节点）
+# 渲染后目标路径：/etc/wireguard/wg0.conf（必须设置 chmod 600）
+# 仅路由内网段（AllowedIPs = {{WG_SUBNET}}），不劫持树莓派默认家庭宽带出网路由
+
+[Interface]
+Address = {{WG_PI5_IP}}/32
+PrivateKey = {{WG_PI5_PRIVATE_KEY}}
+MTU = {{WG_MTU}}
+
+# 1C2G 公网 VPS Hub（主动外连，穿透家庭 NAT 并适配动态公网 IP）
+[Peer]
+PublicKey = {{WG_VPS_PUBLIC_KEY}}
+{{WG_PRESHARED_KEY_LINE}}Endpoint = {{VPS_PUBLIC_IP}}:{{WG_PORT}}
+AllowedIPs = {{WG_SUBNET}}
+PersistentKeepalive = {{WG_KEEPALIVE}}

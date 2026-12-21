@@ -1,0 +1,25 @@
+# 敏感环境变量与私钥（严禁提交至 Git）
+.env
+.env.local
+.env.*.local
+infra/.env
+infra/secrets/
+*.key
+*.pem
+*.priv
+*.private
+wg*.conf
+
+# 运行时数据与日志
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.bak
+*.tmp
+
+# 系统与编辑器缓存
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
