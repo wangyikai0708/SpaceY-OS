@@ -154,18 +154,20 @@ else
   printf '%s\n' "$PING_OUT" | sed 's/^/         /'
 fi
 
-# 4. UFW 与 SSH 基线检查
+# 4. 防火墙（UFW / nftables）与 SSH 基线检查
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi 'Status: active'; then
   check_pass "UFW 防火墙已启用"
+elif command -v nft >/dev/null 2>&1 && systemctl is-active --quiet nftables 2>/dev/null; then
+  check_pass "nftables 防火墙已启用"
 else
-  check_fail "UFW 防火墙未启用"
+  check_fail "未检测到已启用的防火墙（UFW 或 nftables）"
 fi
 
-if [[ -f /etc/ssh/sshd_config.d/99-spacey-hardening.conf ]] \
-   && grep -Eq '^[[:space:]]*PasswordAuthentication[[:space:]]+no' /etc/ssh/sshd_config.d/99-spacey-hardening.conf; then
+if grep -Eqs '^[[:space:]]*PasswordAuthentication[[:space:]]+no' \
+   /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; then
   check_pass "SSH 密码登录已禁用（仅允许密钥登录）"
 else
-  check_warn "未检测到 /etc/ssh/sshd_config.d/99-spacey-hardening.conf 中的 PasswordAuthentication no"
+  check_warn "未在 sshd_config 中检测到 PasswordAuthentication no"
 fi
 
 # 5. 分角色专项检查

@@ -56,6 +56,8 @@ load_env_file "$ENV_FILE"
 
 export VPS_PUBLIC_IP="${VPS_PUBLIC_IP:-179.253.247.151}"
 export WG_PI5_IP="${WG_PI5_IP:-10.8.0.2}"
+export CADDY_HTTP_PORT="${CADDY_HTTP_PORT:-80}"
+export CADDY_HTTPS_PORT="${CADDY_HTTPS_PORT:-443}"
 export PI5_WEB_PORT="${PI5_WEB_PORT:-3000}"
 export EDGE_SPOOLER_PORT="${EDGE_SPOOLER_PORT:-8085}"
 
@@ -65,6 +67,8 @@ require_var "EDGE_INGEST_DOMAIN"
 
 validate_ipv4 "VPS_PUBLIC_IP" "$VPS_PUBLIC_IP"
 validate_ipv4 "WG_PI5_IP" "$WG_PI5_IP"
+validate_port "CADDY_HTTP_PORT" "$CADDY_HTTP_PORT"
+validate_port "CADDY_HTTPS_PORT" "$CADDY_HTTPS_PORT"
 validate_port "PI5_WEB_PORT" "$PI5_WEB_PORT"
 validate_port "EDGE_SPOOLER_PORT" "$EDGE_SPOOLER_PORT"
 
