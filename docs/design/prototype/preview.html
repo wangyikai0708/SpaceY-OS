@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-accent="monochrome" data-density="comfortable" data-radius="soft_pill" data-badge="mono_dot">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SpaceY-OS 多域名自定义 Web 邮箱 — 黑白灰圆润三栏交互原型</title>
+<style>
+:root{
+  --cv:#dfe3e8;--p1:#f7f8fa;--p2:#eceef2;--wh:#ffffff;--sub:#f1f3f6;--el:#ffffff;
+  --fg:#141517;--fg2:#2d3138;--mfg:#707682;--bd:rgba(20,21,23,.08);--bds:rgba(20,21,23,.16);
+  --rim:rgba(255,255,255,.88);--tree:#cbd0d8;
+  --pri:#141517;--prif:#ffffff;--pris:rgba(20,21,23,.07);
+  --rp:24px;--rc:18px;--ri:14px;--rpill:9999px;--py:10px;
+  --okb:#e8f6ee;--okf:#176b3a;--okd:#c6ead5;
+  --wb:#fdf3dc;--wf:#9a5b08;--wd:#f5dca6;
+  --eb:#fceaea;--ef:#b42323;--ed:#f5c5c5;
+  --sh-p:0 12px 30px rgba(15,23,42,.06),inset 0 1px 0 var(--rim);
+  --sh-w:0 3px 10px rgba(15,23,42,.05);
+  --sh-m:0 20px 48px rgba(15,23,42,.18);
+  --sans:"Plus Jakarta Sans","Inter","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+[data-theme="dark"]{
+  --cv:#0b0c0e;--p1:#16181d;--p2:#121418;--wh:#1f2229;--sub:#1a1d24;--el:#1c1f26;
+  --fg:#f3f4f6;--fg2:#d5d9e0;--mfg:#8c93a0;--bd:rgba(255,255,255,.08);--bds:rgba(255,255,255,.16);
+  --rim:rgba(255,255,255,.09);--tree:#2e333e;
+  --pri:#f3f4f6;--prif:#141517;--pris:rgba(255,255,255,.1);
+  --okb:rgba(34,197,94,.14);--okf:#86efac;--okd:rgba(34,197,94,.28);
+  --wb:rgba(245,158,11,.15);--wf:#fcd34d;--wd:rgba(245,158,11,.28);
+  --eb:rgba(239,68,68,.15);--ef:#fca5a5;--ed:rgba(239,68,68,.28);
+  --sh-p:0 14px 34px rgba(0,0,0,.38),inset 0 1px 0 var(--rim);
+  --sh-w:0 3px 12px rgba(0,0,0,.28);
+  --sh-m:0 24px 54px rgba(0,0,0,.6);
+}
+[data-accent="indigo"]{--pri:#4338ca;--prif:#fff;--pris:rgba(67,56,202,.1)}
+[data-accent="emerald"]{--pri:#047857;--prif:#fff;--pris:rgba(4,120,87,.1)}
+[data-density="compact"]{--py:7px}[data-density="comfortable"]{--py:10px}[data-density="spacious"]{--py:14px}
+[data-radius="soft_pill"]{--rp:24px;--rc:18px;--ri:14px}
+[data-radius="balanced"]{--rp:16px;--rc:12px;--ri:9px}
+[data-radius="sharp"]{--rp:8px;--rc:6px;--ri:4px}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--cv);color:var(--fg);font-size:13px;line-height:1.48;padding:10px;-webkit-font-smoothing:antialiased}
+.stage{height:620px;display:flex;gap:10px;position:relative;overflow:hidden}
+.panel{background:linear-gradient(180deg,var(--p1) 0%,var(--p2) 100%);border:1px solid var(--bd);border-radius:var(--rp);box-shadow:var(--sh-p);display:flex;flex-direction:column;overflow:hidden;min-height:0}
+
+/* Far-left slim floating pill rail (inspired by reference) */
+.rail{width:54px;flex-shrink:0;border-radius:var(--rpill);padding:14px 0;align-items:center;justify-content:space-between}
+.rail-top,.rail-bot{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
+.spark{width:34px;height:34px;display:grid;place-items:center;color:var(--fg);margin-bottom:4px}
+.rbtn{width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:var(--fg2);cursor:pointer;display:grid;place-items:center;transition:all .16s;position:relative}
+.rbtn:hover{background:var(--pris);color:var(--fg)}
+.rbtn.on{background:var(--wh);color:var(--fg);box-shadow:var(--sh-w)}
+.rline{width:1px;height:46px;background:var(--tree);margin:4px 0}
+.ico{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.ico-s{width:14px;height:14px}
+
+/* Left Navigation Panel */
+.navp{width:218px;flex-shrink:0;padding:16px 12px 12px;gap:6px;overflow-y:auto}
+.nav-hd{display:flex;align-items:center;justify-content:space-between;padding:0 6px 10px}
+.brand-t{display:flex;align-items:center;gap:7px;font-weight:700;font-size:15.5px;letter-spacing:-.02em}
+.cbtn{width:30px;height:30px;border-radius:50%;border:0;background:var(--pri);color:var(--prif);cursor:pointer;display:grid;place-items:center;transition:transform .14s}
+.cbtn:hover{transform:scale(1.06)}
+.ni{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:var(--rpill);cursor:pointer;color:var(--fg2);font-size:13px;font-weight:500;transition:all .15s;user-select:none}
+.ni:hover{background:var(--pris);color:var(--fg)}
+.ni.pri-on{background:var(--pri);color:var(--prif);font-weight:600;box-shadow:0 4px 14px rgba(15,23,42,.16)}
+.ni-l{display:flex;align-items:center;gap:9px;min-width:0}
+.cnt{min-width:20px;height:20px;padding:0 6px;border-radius:var(--rpill);background:var(--pri);color:var(--prif);font-size:11px;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.ni.pri-on .cnt{background:var(--prif);color:var(--pri)}
+.sec-lbl{font-size:11px;font-weight:600;color:var(--mfg);padding:10px 12px 3px;display:flex;justify-content:space-between;align-items:center}
+
+/* Reference-inspired tree branch under domains */
+.tree-wrap{margin:2px 0 4px 20px;padding-left:12px;border-left:1px solid var(--tree);display:flex;flex-direction:column;gap:3px}
+.sub-i{display:flex;align-items:center;justify-content:space-between;padding:6px 11px;border-radius:var(--rpill);cursor:pointer;font-size:12.5px;color:var(--fg2);transition:all .14s}
+.sub-i:hover{background:var(--pris);color:var(--fg)}
+.sub-i.wh-on{background:var(--wh);color:var(--fg);font-weight:600;box-shadow:var(--sh-w)}
+.sub-cnt{font-size:11px;color:var(--mfg);font-variant-numeric:tabular-nums}
+
+/* Buttons & Pills */
+.btn{border:1px solid var(--bd);background:var(--wh);color:var(--fg);padding:6px 12px;border-radius:var(--rpill);font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.03);transition:all .14s}
+.btn:hover{border-color:var(--bds);background:var(--sub)}
+.btn-p{background:var(--pri);color:var(--prif);border-color:transparent}.btn-p:hover{opacity:.9;background:var(--pri)}
+.btn-d{background:var(--eb);color:var(--ef);border-color:var(--ed)}.btn-d:hover{opacity:.9}
+.btn-s{padding:4px 10px;font-size:11.5px}
+.pl{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:var(--rpill);font-size:11px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.pl-ok{background:var(--okb);color:var(--okf);border-color:var(--okd)}
+.pl-w{background:var(--wb);color:var(--wf);border-color:var(--wd)}
+.pl-e{background:var(--eb);color:var(--ef);border-color:var(--ed)}
+.pl-m{background:var(--wh);color:var(--fg2);border-color:var(--bd)}
+
+/* Monochrome-first Domain Badges (white pill + colored dot; optional tinted mode) */
+.db{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:var(--rpill);font-size:11px;font-weight:600;background:var(--wh);color:var(--fg2);border:1px solid var(--bd);white-space:nowrap}
+.dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.c-v .dot{background:#7c3aed}.c-s .dot{background:#0284c7}.c-e .dot{background:#059669}.c-a .dot{background:#d97706}.c-r .dot{background:#e11d48}.c-o .dot{background:var(--fg)}
+[data-badge="tinted"] .c-v{background:#f3e8ff;color:#6d28d9;border-color:#ddd6fe}
+[data-badge="tinted"] .c-s{background:#e0f2fe;color:#0369a1;border-color:#bae6fd}
+[data-badge="tinted"] .c-e{background:#d1fae5;color:#047857;border-color:#a7f3d0}
+[data-badge="tinted"] .c-a{background:#fef3c7;color:#b45309;border-color:#fde68a}
+[data-badge="tinted"] .c-r{background:#ffe4e6;color:#be123c;border-color:#fecdd3}
+[data-theme="dark"][data-badge="tinted"] .c-v{background:rgba(139,92,246,.2);color:#c4b5fd;border-color:rgba(139,92,246,.35)}
+[data-theme="dark"][data-badge="tinted"] .c-s{background:rgba(14,165,233,.2);color:#7dd3fc;border-color:rgba(14,165,233,.35)}
+[data-theme="dark"][data-badge="tinted"] .c-e{background:rgba(16,185,129,.2);color:#6ee7b7;border-color:rgba(16,185,129,.35)}
+
+/* Workspace Containers */
+.main-area{flex:1;display:flex;gap:10px;min-width:0;min-height:0}
+.hid{display:none!important}
+
+/* Middle Mail List Pane */
+.listp{width:312px;flex-shrink:0}
+.listp.fw{width:100%}
+.ltb{padding:12px 12px 10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--bd)}
+.sinp{width:100%;padding:8px 13px;border:1px solid var(--bd);border-radius:var(--rpill);background:var(--wh);color:var(--fg);font-size:12.5px;outline:0;box-shadow:0 1px 3px rgba(0,0,0,.03)}
+.sinp:focus{border-color:var(--pri)}
+.sse{margin:8px 10px 0;background:var(--pri);color:var(--prif);padding:7px 12px;border-radius:var(--rpill);font-size:11.5px;font-weight:600;display:flex;justify-content:space-between;cursor:pointer}
+.lsc{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:5px}
+.mrow{padding:var(--py) 12px;border-radius:var(--rc);cursor:pointer;border:1px solid transparent;transition:all .14s}
+.mrow:hover{background:var(--pris)}
+.mrow.sel{background:var(--wh);border-color:var(--bd);box-shadow:var(--sh-w)}
+.rt{display:flex;justify-content:space-between;gap:6px;margin-bottom:3px;align-items:center}
+.rs{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;color:var(--fg2)}.rs.u{font-weight:700;color:var(--fg)}
+.ud{width:6px;height:6px;border-radius:50%;background:var(--pri);flex-shrink:0}
+.tm{font-size:11px;color:var(--mfg);font-variant-numeric:tabular-nums;flex-shrink:0}
+.rsub{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px;color:var(--fg2)}.rsub.u{font-weight:600;color:var(--fg)}
+.rm{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.rp{font-size:11.5px;color:var(--mfg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Right Reading Pane */
+.readp{flex:1;min-width:0}
+.rtb{padding:11px 16px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.rsc{flex:1;overflow-y:auto;padding:18px 20px}
+.rcard{background:var(--wh);border:1px solid var(--bd);border-radius:var(--rc);padding:16px 18px;box-shadow:var(--sh-w);margin-bottom:12px}
+.pbar{background:var(--wb);color:var(--wf);border:1px solid var(--wd);padding:9px 13px;border-radius:var(--rc);display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;font-size:12px}
+.pbar.ok{background:var(--okb);color:var(--okf);border-color:var(--okd)}
+.sbox{border:1px dashed var(--bds);border-radius:var(--rc);padding:14px 16px;background:var(--sub);margin-bottom:12px}
+.rimg{margin-top:10px;border-radius:var(--ri);padding:13px;text-align:center;font-size:12px}
+.rimg.blk{border:1px dashed var(--bds);color:var(--mfg);background:var(--wh)}
+.rimg.shw{background:linear-gradient(135deg,#181a1f,#404652);color:#fff;font-weight:600}
+
+/* Admin & Appearance Full Panels */
+.fullp{flex:1;padding:18px 22px;overflow-y:auto}
+.pg-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap}
+.pg-t{font-size:17px;font-weight:700;letter-spacing:-.02em}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.kpi{background:var(--wh);border:1px solid var(--bd);border-radius:var(--rc);padding:12px 14px;box-shadow:var(--sh-w)}
+.dcards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.dcard{background:var(--wh);border:1.5px solid var(--bd);border-radius:var(--rc);padding:12px 14px;cursor:pointer;transition:all .15s}
+.dcard.on{border-color:var(--pri);box-shadow:var(--sh-w)}
+.twrap{background:var(--wh);border:1px solid var(--bd);border-radius:var(--rc);overflow:hidden;box-shadow:var(--sh-w)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--bd)}
+th{background:var(--sub);color:var(--mfg);font-weight:600;font-size:11.5px}
+tr:last-child td{border-bottom:0}
+.mono{font-family:var(--mono);font-size:11px;word-break:break-all}
+.qbar{width:78px;height:5px;background:var(--sub);border-radius:var(--rpill);overflow:hidden;margin-top:4px}
+.qfill{height:100%;background:var(--pri);border-radius:var(--rpill)}
+
+.agrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acard{background:var(--wh);border:1px solid var(--bd);border-radius:var(--rc);padding:15px 16px;box-shadow:var(--sh-w)}
+.orow{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 14px}
+.ochip{padding:6px 12px;border-radius:var(--rpill);border:1px solid var(--bd);background:var(--sub);color:var(--fg2);cursor:pointer;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;transition:all .14s}
+.ochip.on{background:var(--pri);color:var(--prif);border-color:transparent;font-weight:600}
+
+/* Composer & Modals (soft rounded) */
+.comp{position:absolute;right:14px;bottom:14px;width:410px;max-width:calc(100% - 28px);background:var(--el);border:1px solid var(--bd);border-radius:var(--rp);box-shadow:var(--sh-m);z-index:30;overflow:hidden}
+.chd{background:var(--sub);padding:11px 15px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.cbd{padding:12px 15px;display:flex;flex-direction:column;gap:8px}
+.fr{display:flex;align-items:center;gap:8px;font-size:12px}.fr label{width:54px;color:var(--mfg);flex-shrink:0}
+.fr input,.fr select{flex:1;padding:6px 11px;border:1px solid var(--bd);border-radius:var(--ri);background:var(--sub);color:var(--fg);font-size:12px;outline:0}
+.fr input:focus,.fr select:focus{border-color:var(--pri);background:var(--wh)}
+.tt{border:1px solid var(--bd);border-radius:var(--rc);background:var(--wh);overflow:hidden}
+.ttb{padding:6px 10px;background:var(--sub);border-bottom:1px solid var(--bd);font-size:11px;color:var(--mfg);display:flex;gap:9px}
+.tta{width:100%;min-height:76px;padding:9px 11px;border:0;outline:0;background:transparent;color:var(--fg);font-family:var(--sans);font-size:12.5px;resize:vertical}
+.sig{padding:7px 11px;border-top:1px dashed var(--bd);font-size:11px;color:var(--mfg);background:var(--sub);white-space:pre-line}
+
+.mbk{position:absolute;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(4px);display:grid;place-items:center;z-index:40;padding:16px}
+.mcd{width:460px;max-width:100%;background:var(--el);border:1px solid var(--bd);border-radius:var(--rp);box-shadow:var(--sh-m);padding:18px 20px}
+.pol{border:1.5px solid var(--bd);border-radius:var(--rc);padding:11px 13px;margin-top:9px;cursor:pointer;background:var(--sub);transition:all .14s}
+.pol.on{border-color:var(--pri);background:var(--wh);box-shadow:var(--sh-w)}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--pri);color:var(--prif);padding:7px 16px;border-radius:var(--rpill);font-size:12px;font-weight:500;box-shadow:var(--sh-m);z-index:50;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="stage">
+  <!-- Far-left slim monochrome pill icon rail (matching reference left bar) -->
+  <aside class="panel rail">
+    <div class="rail-top">
+      <div class="spark" title="SpaceY Mail">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+      </div>
+      <button class="rbtn on" data-tab="mail" title="统一收件箱（三栏工作台）">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 8l9 6 9-6"/></svg>
+      </button>
+      <button class="rbtn" data-tab="domains" title="多域名与 DNS 绿灯巡检">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+      </button>
+      <button class="rbtn" data-tab="mailboxes" title="邮箱账号与停用策略">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16 19a4.5 4.5 0 0 1 5-4.4"/></svg>
+      </button>
+      <button class="rbtn" data-tab="appearance" title="主题与圆角自定义">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="var(--p1)"/><circle cx="15" cy="17" r="2.5" fill="var(--p1)"/></svg>
+      </button>
+      <div class="rline"></div>
+    </div>
+    <div class="rail-bot">
+      <button class="rbtn" id="btnSse" title="模拟 SSE 实时新邮件到达">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+      </button>
+      <button class="rbtn" id="btnThm" title="切换浅色 / 深色单色主题">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace Area -->
+  <div class="main-area" id="v-mail">
+    <!-- Pane 1: Monochrome Floating Nav Tree (matching reference Menu card) -->
+    <aside class="panel navp" id="mSide"></aside>
+
+    <!-- Pane 2: Mail List -->
+    <section class="panel listp" id="mListPane">
+      <div class="ltb">
+        <input class="sinp" id="mSearch" placeholder="搜索全部域名邮件（主题 / 发件人 / 域名）..." />
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px;font-size:11.5px;color:var(--mfg)">
+          <span id="scLbl">全部收件箱 · Unified</span>
+          <label style="cursor:pointer;display:flex;align-items:center;gap:4px"><input type="checkbox" id="fUnr" /> 仅看未读</label>
+        </div>
+      </div>
+      <div class="sse hid" id="sseBar"><span id="sseTxt"></span><span>查看 ↑</span></div>
+      <div class="lsc" id="mList"></div>
+    </section>
+
+    <!-- Pane 3: Safe HTML Reading Pane -->
+    <main class="panel readp" id="rPane"></main>
+  </div>
+
+  <!-- Admin & Appearance Views -->
+  <section class="panel fullp hid" id="v-domains"></section>
+  <section class="panel fullp hid" id="v-mailboxes"></section>
+  <section class="panel fullp hid" id="v-appearance"></section>
+
+  <!-- Floating Rounded Composer -->
+  <div class="comp hid" id="compBox">
+    <div class="chd"><span id="cTitle">写新邮件</span><button class="btn btn-s" id="cClose">✕</button></div>
+    <div class="cbd">
+      <div class="fr"><label>发件身份</label><select id="cFrom"></select></div>
+      <div class="fr"><label>收件人</label><input id="cTo" placeholder="recipient@example.com" /></div>
+      <div class="fr"><label>主题</label><input id="cSub" placeholder="输入邮件主题..." /></div>
+      <div class="tt">
+        <div class="ttb"><b>B</b><i>I</i><u>U</u><span>• 列表</span><span>&lt;/&gt; 代码</span><span style="margin-left:auto">Tiptap · Markdown</span></div>
+        <textarea class="tta" id="cBody" placeholder="输入正文（自动匹配所选域名签名）..."></textarea>
+        <div class="sig" id="cSig"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px">
+        <span style="font-size:11px;color:var(--mfg)">附件上限 25 MiB · 草稿自动保存</span>
+        <button class="btn btn-p" id="cSend">发送邮件 (⌘↵)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Suspend Strategy Modal -->
+  <div class="mbk hid" id="susMod">
+    <div class="mcd">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <strong style="font-size:15px">停用邮箱账号策略选择</strong><button class="btn btn-s" id="sClose">✕</button>
+      </div>
+      <p style="font-size:12px;color:var(--mfg)">停用 <b id="sAddr" style="color:var(--fg)"></b>（将自动同步 Stalwart 权限与 VPS Edge Spooler 白名单）：</p>
+      <div class="pol on" id="pArc" data-p="archive">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>策略 B · 只读归档 (Read-Only Archive)</b><span class="pl pl-ok">推荐常规归档</span></div>
+        <div style="font-size:11.5px;color:var(--mfg);margin-top:4px">停止发信与新来信投递，授权成员在 Web 端仍可<b>只读检索历史邮件与附件</b>，随时一键恢复。</div>
+      </div>
+      <div class="pol" id="pRej" data-p="reject">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>策略 A · 直接拒收 (550 5.1.1 Reject)</b><span class="pl pl-e">边缘直接退信</span></div>
+        <div style="font-size:11.5px;color:var(--mfg);margin-top:4px">立刻移出 VPS 白名单，外部发信者在 Cloudflare 边缘收到 550 退信，彻底阻断垃圾邮件。</div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <button class="btn" id="sCan">取消</button>
+        <button class="btn btn-d" id="sOk">确认停用并同步</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Mailbox Modal -->
+  <div class="mbk hid" id="crtMod">
+    <div class="mcd">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <strong style="font-size:15px">自主创建多域名邮箱账号</strong><button class="btn btn-s" id="nClose">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <div class="fr"><label>邮箱地址</label><input id="nLoc" placeholder="如 sales" /><span style="color:var(--mfg)">@</span><select id="nDom"></select></div>
+        <div class="fr"><label>别名</label><input id="nAli" placeholder="可选，如 contact@brandA.com" /></div>
+        <div class="fr"><label>配额</label><select id="nQuo"><option value="2">2 GB（默认）</option><option value="5">5 GB</option><option value="10">10 GB</option></select></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <button class="btn" id="nCan">取消</button>
+        <button class="btn btn-p" id="nOk">创建并同步白名单</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hid" id="toast"></div>
+</div>
+
+<script>
+(function(){
+const ICO={
+  inbox:'<svg class="ico" viewBox="0 0 24 24"><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7"/><path d="M4 13h4l2 3h4l2-3h4v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5z"/></svg>',
+  star:'<svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z"/></svg>',
+  send:'<svg class="ico" viewBox="0 0 24 24"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/></svg>',
+  arc:'<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1.5"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>',
+  folder:'<svg class="ico ico-s" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>',
+  plus:'<svg class="ico ico-s" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'
+};
+const S={
+  tab:'mail',theme:'light',accent:'monochrome',badge:'mono_dot',layout:'three',density:'comfortable',radius:'soft_pill',
+  scope:{t:'unified',id:null},folder:'inbox',q:'',unr:false,selId:'m1',minRead:false,
+  openDom:'d1',domId:'d3',susId:null,susPol:'archive',sseN:0,
+  domains:[
+    {id:'d1',name:'brandA.com',c:'v',ch:'AWS SES 日常',h:'green',en:true,sig:'—\nBrand A Studio · hi@brandA.com',recs:[
+      {k:'MX',r:1,h:'@',v:'route1.mx.cloudflare.net',st:'pass',t:'Cloudflare Catch-All 已生效'},
+      {k:'SPF',r:1,h:'@',v:'v=spf1 include:amazonses.com ~all',st:'pass',t:'SPF 校验通过'},
+      {k:'DKIM',r:1,h:'ses1._domainkey',v:'ses1.dkim.amazonses.com',st:'pass',t:'Easy DKIM 2048-bit 正常'},
+      {k:'DMARC',r:0,h:'_dmarc',v:'v=DMARC1; p=quarantine',st:'pass',t:'已收紧至 quarantine'},
+      {k:'MAIL FROM',r:0,h:'bounce',v:'feedback-smtp.amazonses.com',st:'pass',t:'SPF 严格对齐，无代发字样'}
+    ]},
+    {id:'d2',name:'brandB.com',c:'s',ch:'AWS SES 日常',h:'yellow',en:true,sig:'—\nBrand B 支持团队 · support@brandB.com',recs:[
+      {k:'MX',r:1,h:'@',v:'route1.mx.cloudflare.net',st:'pass',t:'收信路由正常'},
+      {k:'SPF',r:1,h:'@',v:'v=spf1 include:amazonses.com ~all',st:'pass',t:'校验通过'},
+      {k:'DKIM',r:1,h:'ses2._domainkey',v:'ses2.dkim.amazonses.com',st:'pass',t:'校验通过'},
+      {k:'DMARC',r:0,h:'_dmarc',v:'v=DMARC1; p=none',st:'warn',t:'观察期，建议 2 周后升级 p=quarantine'},
+      {k:'MAIL FROM',r:0,h:'bounce',v:'未配置',st:'warn',t:'建议配置 Custom MAIL FROM 提升送达率'}
+    ]},
+    {id:'d3',name:'spacey.io',c:'e',ch:'Resend MVP',h:'red',en:false,sig:'—\nSpaceY Labs Ops · ops@spacey.io',recs:[
+      {k:'MX',r:1,h:'@',v:'route1.mx.cloudflare.net',st:'pass',t:'入站 MX 已解析'},
+      {k:'SPF',r:1,h:'@',v:'v=spf1 include:amazonses.com ~all',st:'fail',t:'缺失 TXT 记录，请添加到 Cloudflare'},
+      {k:'DKIM',r:1,h:'resend._domainkey',v:'p=MIGfMA0GCSqGSIb3DQEBAQ...',st:'fail',t:'未检测到 DKIM 公钥（已自动锁定发信）'},
+      {k:'DMARC',r:0,h:'_dmarc',v:'v=DMARC1; p=none',st:'pass',t:'校验通过'},
+      {k:'MAIL FROM',r:0,h:'bounce',v:'bounce.spacey.io',st:'fail',t:'待必需项通过后复检'}
+    ]}
+  ],
+  mbs:[
+    {id:'mb1',d:'d1',addr:'hi@brandA.com',ali:['hello@brandA.com'],q:5,u:1.4,st:'active'},
+    {id:'mb2',d:'d1',addr:'billing@brandA.com',ali:['finance@brandA.com'],q:2,u:0.6,st:'active'},
+    {id:'mb3',d:'d2',addr:'support@brandB.com',ali:['help@brandB.com'],q:10,u:3.8,st:'active'},
+    {id:'mb4',d:'d3',addr:'ops@spacey.io',ali:[],q:5,u:0.9,st:'active'}
+  ],
+  mails:[
+    {id:'m1',mb:'mb1',d:'d1',f:'inbox',u:true,st:true,fn:'林致远 · 客户 PM',fa:'lin@partner.io',to:'hi@brandA.com',sub:'Q4 品牌官网视觉稿确认与域名上线排期',pre:'最新一版官网设计稿已附在附件中，确认黑白灰主视觉后即可开发...',tm:'10:42',img:true,allow:false,att:'brandA-v2.pdf (4.2 MB)',body:'嗨 团队，<br><br>最新一版 <b>Brand A</b> 官网视觉稿已完成，整体采用克制的黑白灰单色层级与大圆角卡片。如果周四前确认无误，我们可以直接切入前端开发。<br><br>顺祝商祺，<br>林致远'},
+    {id:'m2',mb:'mb3',d:'d2',f:'inbox',u:true,st:false,fn:'Stripe Billing',fa:'billing@stripe.com',to:'support@brandB.com',sub:'Invoice #2026-1208 付款回执已生成',pre:'Your December invoice for Brand B SaaS ($49.00) has been paid...',tm:'09:15',img:true,allow:false,att:'Invoice-1208.pdf (186 KB)',body:'您好，<br><br>Brand B SaaS 本月订阅账单（<b>$49.00</b>）已自动扣款成功，PDF 发票见附件。<br>投递链路：Cloudflare Email Routing → VPS Edge Spooler → 树莓派 Stalwart。'},
+    {id:'m3',mb:'mb4',d:'d3',f:'inbox',u:false,st:false,fn:'GitHub',fa:'notifications@github.com',to:'ops@spacey.io',sub:'[SpaceY-OS] WireGuard 隧道保活脚本已合并',pre:'Merged #1 into main: VPS UFW 安全基线与树莓派 5 自动重连...',tm:'昨天',img:false,allow:false,att:'',body:'PR <b>#1</b> 已通过检查并合并至 <code>main</code>，包含 VPS WireGuard Hub、Caddy 反代骨架与树莓派 5 断线重连守护脚本。'},
+    {id:'m4',mb:'mb2',d:'d1',f:'inbox',u:false,st:false,fn:'AWS SES',fa:'no-reply@amazonaws.com',to:'billing@brandA.com',sub:'AWS SES 生产发信额度审批通过（50,000 封/日）',pre:'Congratulations! Your account has been moved out of sandbox...',tm:'12/19',img:false,allow:false,att:'',body:'恭喜！您的 AWS SES 账号已正式退出 Sandbox，每日发信配额已提升至 <b>50,000 封/日</b>。'}
+  ]
+};
+const $=id=>document.getElementById(id);
+const gD=id=>S.domains.find(x=>x.id===id);
+const gM=id=>S.mbs.find(x=>x.id===id);
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.remove('hid');clearTimeout(window._tt);window._tt=setTimeout(()=>t.classList.add('hid'),2400)};
+
+function syncAttrs(){
+  const r=document.documentElement;
+  r.setAttribute('data-theme',S.theme);r.setAttribute('data-accent',S.accent);
+  r.setAttribute('data-density',S.density);r.setAttribute('data-radius',S.radius);
+  r.setAttribute('data-badge',S.badge);
+}
+function render(){
+  syncAttrs();
+  ['mail','domains','mailboxes','appearance'].forEach(t=>$('v-'+t).classList.toggle('hid',S.tab!==t));
+  document.querySelectorAll('.rail .rbtn[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
+  if(S.tab==='mail')rMail();if(S.tab==='domains')rDom();if(S.tab==='mailboxes')rMb();if(S.tab==='appearance')rApp();
+}
+function listMails(){
+  return S.mails.filter(m=>{
+    if(S.folder==='starred'){if(!m.st)return false}else if(m.f!==S.folder)return false;
+    if(S.scope.t==='domain'&&m.d!==S.scope.id)return false;
+    if(S.scope.t==='mailbox'&&m.mb!==S.scope.id)return false;
+    if(S.unr&&!m.u)return false;
+    if(S.q.trim()){const q=S.q.toLowerCase(),d=gD(m.d);if(!`${m.sub} ${m.fn} ${m.fa} ${m.to} ${d.name}`.toLowerCase().includes(q))return false}
+    return true;
+  });
+}
+function rMail(){
+  const tu=S.mails.filter(e=>e.f==='inbox'&&e.u).length;
+  let h=`<div class="nav-hd">
+    <div class="brand-t"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg><span>SpaceY Mail</span></div>
+    <button class="cbtn" id="bComp" title="写新邮件 (c)">${ICO.plus}</button>
+  </div>
+  <div class="ni ${S.scope.t==='unified'&&S.folder==='inbox'?'pri-on':''}" data-st="unified" data-f="inbox">
+    <span class="ni-l">${ICO.inbox}<span>全部收件箱</span></span>${tu?`<span class="cnt">${tu}</span>`:''}
+  </div>
+  <div class="ni ${S.folder==='starred'?'pri-on':''}" data-st="unified" data-f="starred">
+    <span class="ni-l">${ICO.star}<span>星标邮件</span></span>
+  </div>
+  <div class="ni ${S.folder==='sent'?'pri-on':''}" data-st="unified" data-f="sent">
+    <span class="ni-l">${ICO.send}<span>已发送</span></span>
+  </div>
+  <div class="ni ${S.folder==='archive'?'pri-on':''}" data-st="unified" data-f="archive">
+    <span class="ni-l">${ICO.arc}<span>归档箱</span></span>
+  </div>
+  <div class="sec-lbl"><span>域名与账号 (${S.domains.length})</span></div>`;
+
+  S.domains.forEach(d=>{
+    const du=S.mails.filter(e=>e.f==='inbox'&&e.d===d.id&&e.u).length;
+    const isDomAct=S.scope.t==='domain'&&S.scope.id===d.id;
+    const isOpen=S.openDom===d.id||isDomAct||S.mbs.some(x=>x.d===d.id&&S.scope.t==='mailbox'&&S.scope.id===x.id);
+    h+=`<div class="ni ${isDomAct?'pri-on':''}" data-st="domain" data-id="${d.id}" data-f="inbox">
+      <span class="ni-l"><span class="dot c-${d.c}" style="background:${{v:'#7c3aed',s:'#0284c7',e:'#059669'}[d.c]}"></span><span style="overflow:hidden;text-overflow:ellipsis">${d.name}</span></span>
+      <span style="font-size:12px;opacity:.7">${isOpen?'−':'+'}</span>
+    </div>`;
+    if(isOpen){
+      h+=`<div class="tree-wrap">`+S.mbs.filter(x=>x.d===d.id).map(mb=>{
+        const mu=S.mails.filter(e=>e.f==='inbox'&&e.mb===mb.id&&e.u).length;
+        const on=S.scope.t==='mailbox'&&S.scope.id===mb.id;
+        return `<div class="sub-i ${on?'wh-on':''}" data-st="mailbox" data-id="${mb.id}" data-f="inbox">
+          <span class="ni-l">${ICO.folder}<span>${mb.addr.split('@')[0]}@${mb.st!=='active'?' (停)':''}</span></span>
+          ${mu?`<span class="sub-cnt">${mu}</span>`:''}
+        </div>`;
+      }).join('')+`</div>`;
+    }
+  });
+  $('mSide').innerHTML=h;
+  $('bComp').onclick=()=>openComp();
+  $('mSide').querySelectorAll('[data-st]').forEach(el=>el.onclick=()=>{
+    S.scope={t:el.dataset.st,id:el.dataset.id||null};
+    S.folder=el.dataset.f;S.minRead=false;
+    if(el.dataset.st==='domain')S.openDom=el.dataset.id;
+    rMail();
+  });
+
+  $('scLbl').textContent=S.scope.t==='unified'?`${{inbox:'全部收件箱 · Unified',starred:'星标邮件',sent:'已发送',archive:'归档箱'}[S.folder]}`:S.scope.t==='domain'?`域名视图 · ${gD(S.scope.id).name}`:`单账号 · ${gM(S.scope.id).addr}`;
+  const lp=$('mListPane'),rp=$('rPane');
+  if(S.layout==='list'){lp.classList.toggle('hid',S.minRead);lp.classList.add('fw');rp.classList.toggle('hid',!S.minRead)}else{lp.classList.remove('hid','fw');rp.classList.remove('hid')}
+
+  const ls=listMails();
+  if(!ls.length){$('mList').innerHTML=`<div style="padding:36px 14px;text-align:center;color:var(--mfg)">当前视图暂无邮件 · Inbox Zero</div>`}
+  else{
+    if(!ls.some(x=>x.id===S.selId))S.selId=ls[0].id;
+    $('mList').innerHTML=ls.map(m=>{const d=gD(m.d);return `<div class="mrow ${m.id===S.selId?'sel':''}" data-mid="${m.id}">
+      <div class="rt"><div class="rs ${m.u?'u':''}">${m.u?'<span class="ud"></span>':''}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.fn}</span></div><span class="tm">${m.tm}</span></div>
+      <div class="rsub ${m.u?'u':''}">${m.sub}</div>
+      <div class="rm"><span class="db c-${d.c}" title="收件邮箱：${m.to}"><span class="dot"></span>${d.name}</span><span class="rp">${m.att?'📎 ':''}${m.pre}</span></div>
+    </div>`}).join('');
+    $('mList').querySelectorAll('.mrow').forEach(r=>r.onclick=()=>{const m=S.mails.find(x=>x.id===r.dataset.mid);m.u=false;S.selId=m.id;if(S.layout==='list')S.minRead=true;rMail()});
+  }
+
+  const c=S.mails.find(x=>x.id===S.selId);
+  if(!c){rp.innerHTML=`<div style="margin:auto;color:var(--mfg)">选择一封邮件开始安全阅读</div>`;return}
+  const d=gD(c.d);
+  rp.innerHTML=`<div class="rtb"><div style="display:flex;gap:6px;flex-wrap:wrap">
+    ${S.layout==='list'?`<button class="btn btn-s" id="bBack">← 返回列表</button>`:''}
+    <button class="btn btn-p btn-s" id="bRep">回复 · 自动匹配 ${c.to}</button>
+    <button class="btn btn-s" id="bArc">归档</button>
+    <button class="btn btn-s" id="bUnr">标未读</button>
+  </div><button class="btn btn-s" id="bStr">${c.st?'★ 已星标':'☆ 星标'}</button></div>
+  <div class="rsc">
+    <div class="rcard">
+      <div style="font-size:16.5px;font-weight:700;letter-spacing:-.015em;margin-bottom:10px">${c.sub}</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div>
+          <div style="font-weight:600">${c.fn} <span style="font-weight:400;color:var(--mfg)">&lt;${c.fa}&gt;</span></div>
+          <div style="font-size:12px;color:var(--mfg);margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">收件人：${c.to} <span class="db c-${d.c}"><span class="dot"></span>${d.name}</span></div>
+          <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap"><span class="pl pl-ok">✓ SPF pass</span><span class="pl pl-ok">✓ DKIM pass</span><span class="pl pl-ok">✓ DMARC pass</span></div>
+        </div>
+        <span class="tm">${c.tm}</span>
+      </div>
+    </div>
+    ${c.img?`<div class="pbar ${c.allow?'ok':''}"><span>${c.allow?'已仅本次加载外链图片（仍处于无脚本沙箱隔离）':'安全防护：已默认拦截 2 张外链跟踪图片以保护真实 IP 与打开回执'}</span><button class="btn btn-s" id="bImg">${c.allow?'重新拦截':'仅本次显示图片'}</button></div>`:''}
+    <div class="sbox">
+      <div class="mono" style="color:var(--mfg);margin-bottom:8px">&lt;iframe sandbox="allow-popups" srcdoc="DOMPurify(html)" /&gt;</div>
+      <div style="line-height:1.65">${c.body}</div>
+      ${c.img?(c.allow?`<div class="rimg shw">外链品牌视觉图已安全渲染（沙箱隔离 · 1200×320）</div>`:`<div class="rimg blk">外链图片占位符（已拦截远程跟踪像素请求）</div>`):''}
+    </div>
+    ${c.att?`<div style="display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--bd);border-radius:var(--rpill);background:var(--wh);box-shadow:var(--sh-w)"><span>📎 <b>${c.att}</b></span><button class="btn btn-s" id="bAtt">BFF 安全下载</button></div>`:''}
+  </div>`;
+  if($('bBack'))$('bBack').onclick=()=>{S.minRead=false;rMail()};
+  $('bRep').onclick=()=>openComp(c);
+  $('bArc').onclick=()=>{c.f='archive';S.minRead=false;toast('已归档该邮件');rMail()};
+  $('bUnr').onclick=()=>{c.u=true;toast('已标记为未读');rMail()};
+  $('bStr').onclick=()=>{c.st=!c.st;rMail()};
+  if($('bImg'))$('bImg').onclick=()=>{c.allow=!c.allow;rMail()};
+  if($('bAtt'))$('bAtt').onclick=()=>toast('已通过 BFF 权限校验并流式下载：'+c.att);
+}
+
+function rDom(){
+  const sel=gD(S.domId)||S.domains[0];
+  const hp=h=>h==='green'?'<span class="pl pl-ok">● 绿灯通过</span>':h==='yellow'?'<span class="pl pl-w">● 黄灯待优化</span>':'<span class="pl pl-e">● 红灯锁定发信</span>';
+  $('v-domains').innerHTML=`<div class="pg-hd">
+    <div><div class="pg-t">多域名与 DNS 绿灯巡检台</div><div style="font-size:12px;color:var(--mfg)">必需项（MX / SPF / DKIM）全部通过后自动解锁发信；点击右侧复检可模拟红灯变绿</div></div>
+    <button class="btn btn-p" id="bChk">一键复检 ${sel.name}</button></div>
+  <div class="kpis">
+    <div class="kpi"><div style="font-size:11.5px;color:var(--mfg)">已接入域名</div><div style="font-size:20px;font-weight:700;margin-top:2px">${S.domains.length}</div></div>
+    <div class="kpi"><div style="font-size:11.5px;color:var(--mfg)">绿灯健康</div><div style="font-size:20px;font-weight:700;margin-top:2px;color:var(--okf)">${S.domains.filter(x=>x.h==='green').length}</div></div>
+    <div class="kpi"><div style="font-size:11.5px;color:var(--mfg)">黄灯优化</div><div style="font-size:20px;font-weight:700;margin-top:2px;color:var(--wf)">${S.domains.filter(x=>x.h==='yellow').length}</div></div>
+    <div class="kpi"><div style="font-size:11.5px;color:var(--mfg)">红灯待配置</div><div style="font-size:20px;font-weight:700;margin-top:2px;color:var(--ef)">${S.domains.filter(x=>x.h==='red').length}</div></div>
+  </div>
+  <div class="dcards">${S.domains.map(d=>`<div class="dcard ${d.id===sel.id?'on':''}" data-did="${d.id}">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="db c-${d.c}"><span class="dot"></span>${d.name}</span>${hp(d.h)}</div>
+    <div style="font-size:11.5px;color:var(--mfg)">通道：${d.ch} · ${d.en?'允许收发信':'已锁定发信'}</div></div>`).join('')}</div>
+  <div class="twrap"><table><thead><tr><th>记录项</th><th>主机</th><th>期望解析值</th><th>巡检状态与诊断</th><th>操作</th></tr></thead><tbody>
+    ${sel.recs.map(r=>`<tr><td><b>${r.k}</b> ${r.r?'<span style="color:var(--ef);font-size:10px">必需</span>':'<span style="color:var(--mfg);font-size:10px">推荐</span>'}</td>
+    <td class="mono">${r.h}</td><td class="mono">${r.v}</td>
+    <td>${r.st==='pass'?'<span class="pl pl-ok">✓ 通过</span>':r.st==='warn'?'<span class="pl pl-w">! 优化</span>':'<span class="pl pl-e">✕ 缺失</span>'} <span style="color:var(--mfg)">${r.t}</span></td>
+    <td><button class="btn btn-s cpy">复制</button></td></tr>`).join('')}
+  </tbody></table></div>`;
+  $('v-domains').querySelectorAll('.dcard').forEach(x=>x.onclick=()=>{S.domId=x.dataset.did;rDom()});
+  $('v-domains').querySelectorAll('.cpy').forEach(x=>x.onclick=()=>toast('已复制 DNS 记录值'));
+  $('bChk').onclick=()=>{sel.recs.forEach(r=>{r.st='pass';r.t='刚刚复检通过 · 解析已全网生效'});sel.h='green';sel.en=true;toast(`${sel.name} 全部 5 项 DNS 已变绿并解锁发信`);rDom()};
+}
+
+function rMb(){
+  const sp=s=>s==='active'?'<span class="pl pl-ok">● 正常启用</span>':s==='archive'?'<span class="pl pl-w">只读归档</span>':'<span class="pl pl-e">已拒收 (550)</span>';
+  $('v-mailboxes').innerHTML=`<div class="pg-hd">
+    <div><div class="pg-t">多域名邮箱账号集中管理</div><div style="font-size:12px;color:var(--mfg)">自助创建/停用账号，自动经 BFF 联动 Stalwart 与 VPS Edge Spooler 白名单</div></div>
+    <button class="btn btn-p" id="bAddMb">+ 自助创建邮箱</button></div>
+  <div class="twrap"><table><thead><tr><th>邮箱地址</th><th>所属域名</th><th>别名</th><th>空间配额</th><th>VPS 白名单</th><th>状态</th><th>操作</th></tr></thead><tbody>
+    ${S.mbs.map(mb=>{const d=gD(mb.d),p=Math.min(100,Math.round(mb.u/mb.q*100));return `<tr>
+      <td><b>${mb.addr}</b></td><td><span class="db c-${d.c}"><span class="dot"></span>${d.name}</span></td>
+      <td style="color:var(--mfg)">${mb.ali.join(', ')||'—'}</td>
+      <td>${mb.u}/${mb.q} GB<div class="qbar"><div class="qfill" style="width:${p}%"></div></div></td>
+      <td>${mb.st==='reject'?'<span class="pl pl-e">已移出</span>':'<span class="pl pl-ok">✓ 已同步</span>'}</td>
+      <td>${sp(mb.st)}</td>
+      <td>${mb.st==='active'?`<button class="btn btn-s btn-d aSus" data-id="${mb.id}">停用策略…</button>`:`<button class="btn btn-s aRes" data-id="${mb.id}">恢复启用</button>`}</td>
+    </tr>`}).join('')}
+  </tbody></table></div>`;
+  $('bAddMb').onclick=()=>{$('nDom').innerHTML=S.domains.map(d=>`<option value="${d.id}">${d.name}</option>`).join('');$('crtMod').classList.remove('hid')};
+  $('v-mailboxes').querySelectorAll('.aSus').forEach(b=>b.onclick=()=>{S.susId=b.dataset.id;$('sAddr').textContent=gM(S.susId).addr;$('susMod').classList.remove('hid')});
+  $('v-mailboxes').querySelectorAll('.aRes').forEach(b=>b.onclick=()=>{const m=gM(b.dataset.id);m.st='active';toast(`已恢复 ${m.addr} 并写回 VPS 白名单`);rMb()});
+}
+
+function rApp(){
+  $('v-appearance').innerHTML=`<div class="pg-hd">
+    <div><div class="pg-t">品牌与页面自定义中心（已锁定黑白灰大圆角三栏基准）</div><div style="font-size:12px;color:var(--mfg)">全部视觉参数由 CSS Variables Token 驱动，支持随时微调</div></div></div>
+  <div class="agrid">
+    <div class="acard">
+      <b>1. 色调与圆角体系</b>
+      <div class="orow">
+        <button class="ochip ${S.theme==='light'?'on':''}" data-k="theme" data-v="light">浅色雾感黑白灰（默认）</button>
+        <button class="ochip ${S.theme==='dark'?'on':''}" data-k="theme" data-v="dark">深色曜石黑白灰</button>
+      </div>
+      <div style="font-size:12px;font-weight:600">主激活色调</div>
+      <div class="orow">
+        <button class="ochip ${S.accent==='monochrome'?'on':''}" data-k="accent" data-v="monochrome">纯黑单色（已定稿）</button>
+        <button class="ochip ${S.accent==='indigo'?'on':''}" data-k="accent" data-v="indigo">可选 · 靛蓝</button>
+        <button class="ochip ${S.accent==='emerald'?'on':''}" data-k="accent" data-v="emerald">可选 · 翡翠</button>
+      </div>
+      <div style="font-size:12px;font-weight:600">组件框圆润度</div>
+      <div class="orow" style="margin-bottom:0">
+        <button class="ochip ${S.radius==='soft_pill'?'on':''}" data-k="radius" data-v="soft_pill">圆润大圆角 24px/胶囊（已定稿）</button>
+        <button class="ochip ${S.radius==='balanced'?'on':''}" data-k="radius" data-v="balanced">适中 16px</button>
+        <button class="ochip ${S.radius==='sharp'?'on':''}" data-k="radius" data-v="sharp">锐利 8px</button>
+      </div>
+    </div>
+    <div class="acard">
+      <b>2. 布局模式与域名徽章风格</b>
+      <div class="orow">
+        <button class="ochip ${S.layout==='three'?'on':''}" data-k="layout" data-v="three">标准三栏视图（已定稿）</button>
+        <button class="ochip ${S.layout==='list'?'on':''}" data-k="layout" data-v="list">可选 · 极简列表</button>
+      </div>
+      <div style="font-size:12px;font-weight:600">信息密度</div>
+      <div class="orow">
+        <button class="ochip ${S.density==='compact'?'on':''}" data-k="density" data-v="compact">紧凑</button>
+        <button class="ochip ${S.density==='comfortable'?'on':''}" data-k="density" data-v="comfortable">舒适（默认）</button>
+        <button class="ochip ${S.density==='spacious'?'on':''}" data-k="density" data-v="spacious">宽松</button>
+      </div>
+      <div style="font-size:12px;font-weight:600">域名徽章风格（黑白灰克制搭配）</div>
+      <div class="orow" style="margin-bottom:8px">
+        <button class="ochip ${S.badge==='mono_dot'?'on':''}" data-k="badge" data-v="mono_dot">纯白胶囊 + 彩色圆点（推荐）</button>
+        <button class="ochip ${S.badge==='tinted'?'on':''}" data-k="badge" data-v="tinted">柔彩填充胶囊</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <span class="db c-v"><span class="dot"></span>brandA.com</span>
+        <span class="db c-s"><span class="dot"></span>brandB.com</span>
+        <span class="db c-e"><span class="dot"></span>spacey.io</span>
+        <span class="db c-a"><span class="dot"></span>shop.co</span>
+        <span class="db c-o"><span class="dot"></span>pure-mono.io</span>
+      </div>
+    </div>
+  </div>`;
+  $('v-appearance').querySelectorAll('.ochip').forEach(b=>b.onclick=()=>{S[b.dataset.k]=b.dataset.v;S.minRead=false;render();toast('设计 Token 已实时更新')});
+}
+
+function openComp(rep){
+  $('cFrom').innerHTML=S.mbs.filter(x=>x.st==='active').map(m=>`<option value="${m.id}">${m.addr} [${gD(m.d).name}]</option>`).join('');
+  if(rep){$('cTitle').textContent='回复邮件 · 自动匹配发件身份';$('cFrom').value=rep.mb;$('cTo').value=rep.fa;$('cSub').value=rep.sub.startsWith('Re:')?rep.sub:'Re: '+rep.sub}
+  else{$('cTitle').textContent='写新邮件（下拉切换域名身份与签名）';$('cTo').value='';$('cSub').value=''}
+  $('cBody').value='';updSig();$('compBox').classList.remove('hid');
+}
+function updSig(){const m=gM($('cFrom').value);$('cSig').textContent=m?gD(m.d).sig:''}
+
+document.querySelectorAll('.rail .rbtn[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;render()});
+$('btnThm').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';render();toast(S.theme==='light'?'已切至浅色雾感黑白灰':'已切至深色曜石黑白灰')};
+$('btnSse').onclick=()=>{
+  S.sseN++;const p=[{mb:'mb1',d:'d1',fn:'Figma',fa:'noreply@figma.com',to:'hi@brandA.com',sub:'有人在 Brand A 规范中提到了你'},{mb:'mb3',d:'d2',fn:'王敏 · 企业客户',fa:'min@acme.cn',to:'support@brandB.com',sub:'咨询多域名私有化方案报价'},{mb:'mb4',d:'d3',fn:'Uptime Kuma',fa:'alert@spacey.io',to:'ops@spacey.io',sub:'树莓派 5 WireGuard 隧道恢复正常'}][(S.sseN-1)%3];
+  S.mails.unshift({id:'sse_'+Date.now(),mb:p.mb,d:p.d,f:'inbox',u:true,st:false,fn:p.fn,fa:p.fa,to:p.to,sub:p.sub,pre:'通过 SSE /api/mail/events 实时推送送达...',tm:'刚刚',img:false,allow:false,att:'',body:`模拟 <b>SSE 实时新邮件</b>：收件人 <code>${p.to}</code>，延迟 &lt; 2 秒。`});
+  $('sseTxt').textContent='新邮件实时到达：'+p.sub;$('sseBar').classList.remove('hid');S.tab='mail';render();toast('SSE 收到新邮件：'+p.to);
+};
+$('sseBar').onclick=()=>{$('sseBar').classList.add('hid');S.selId=S.mails[0].id;rMail()};
+$('mSearch').oninput=e=>{S.q=e.target.value;rMail()};
+$('fUnr').onchange=e=>{S.unr=e.target.checked;rMail()};
+$('cFrom').onchange=updSig;
+$('cClose').onclick=()=>$('compBox').classList.add('hid');
+$('cSend').onclick=()=>{const m=gM($('cFrom').value);S.mails.unshift({id:'s_'+Date.now(),mb:m.id,d:m.d,f:'sent',u:false,st:false,fn:m.addr,fa:m.addr,to:$('cTo').value||'demo@example.com',sub:$('cSub').value||'(无主题)',pre:$('cBody').value||'已发送',tm:'刚刚',img:false,allow:false,att:'',body:($('cBody').value||'正文')+'<br><br>'+$('cSig').textContent.replace(/\n/g,'<br>')});$('compBox').classList.add('hid');toast('已通过 '+m.addr+' 发出');render()};
+[$('pArc'),$('pRej')].forEach(el=>el.onclick=()=>{S.susPol=el.dataset.p;$('pArc').classList.toggle('on',S.susPol==='archive');$('pRej').classList.toggle('on',S.susPol==='reject')});
+$('sClose').onclick=$('sCan').onclick=()=>$('susMod').classList.add('hid');
+$('sOk').onclick=()=>{const m=gM(S.susId);if(m){m.st=S.susPol;toast(S.susPol==='reject'?`${m.addr} 已拒收并移出白名单`:`${m.addr} 已转只读归档`)}$('susMod').classList.add('hid');rMb()};
+$('nClose').onclick=$('nCan').onclick=()=>$('crtMod').classList.add('hid');
+$('nOk').onclick=()=>{const loc=($('nLoc').value.trim()||'hello').replace(/[^a-zA-Z0-9._-]/g,''),d=gD($('nDom').value),addr=`${loc}@${d.name}`,ali=$('nAli').value.trim();S.mbs.push({id:'mb_'+Date.now(),d:d.id,addr,ali:ali?[ali]:[],q:+$('nQuo').value,u:0,st:'active'});$('nLoc').value='';$('nAli').value='';$('crtMod').classList.add('hid');toast(`已创建 ${addr} 并同步白名单`);render()};
+render();
+})();
+</script>
+</body>
+</html>
