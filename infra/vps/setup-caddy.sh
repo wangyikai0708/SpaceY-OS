@@ -110,7 +110,7 @@ if id -u caddy >/dev/null 2>&1; then
 fi
 chmod 750 /var/log/caddy
 
-# 3. 为 1C2G VPS 配置 Caddy 内存约束（Go 软内存限制 + systemd cgroup 上限）
+# 3. 为 1C2G VPS 配置 Caddy 内存约束与日志目录写权限（Go 软内存限制 + systemd cgroup 上限）
 log_info "配置 Caddy systemd 内存保护（GOMEMLIMIT=100MiB, MemoryMax=150M）..."
 mkdir -p /etc/systemd/system/caddy.service.d
 cat > /etc/systemd/system/caddy.service.d/memory.conf <<'EOF'
@@ -118,6 +118,7 @@ cat > /etc/systemd/system/caddy.service.d/memory.conf <<'EOF'
 Environment="GOMEMLIMIT=100MiB"
 MemoryHigh=96M
 MemoryMax=150M
+ReadWritePaths=/var/log/caddy
 EOF
 systemctl daemon-reload
 
@@ -139,17 +140,17 @@ if ! caddy validate --config "$TARGET_CADDYFILE"; then
   die "Caddyfile 校验失败，已回滚，请检查 ${ENV_FILE} 中的域名配置。"
 fi
 rm -f "${BACKUP_FILE:-}"
+# 防止 root 执行 caddy validate 创建 root 属主日志文件
+if id -u caddy >/dev/null 2>&1; then
+  chown -R caddy:caddy /var/log/caddy
+fi
 log_info "Caddyfile 语法校验通过：${TARGET_CADDYFILE}"
 
-# 5. 启用并重载 Caddy
+# 5. 启用并重启 Caddy（使用 restart 确保 systemd drop-in 内存保护与写路径立即生效）
 if [[ "$SKIP_RELOAD" == "true" ]]; then
-  log_warn "已按参数 --skip-reload 跳过服务重载。"
+  log_warn "已按参数 --skip-reload 跳过服务启动/重启。"
 else
   systemctl enable caddy >/dev/null
-  if systemctl is-active --quiet caddy; then
-    systemctl reload caddy
-  else
-    systemctl start caddy
-  fi
-  log_info "Caddy 服务已启动并就绪。请确认 ${MAIL_WEB_DOMAIN} 与 ${EDGE_INGEST_DOMAIN} 的 A 记录已指向 ${VPS_PUBLIC_IP}（Cloudflare 建议关闭橙云或使用 Full Strict）。"
+  systemctl restart caddy
+  log_info "Caddy 服务已启动并就绪（HTTP=${CADDY_HTTP_PORT}, HTTPS=${CADDY_HTTPS_PORT}）。"
 fi
