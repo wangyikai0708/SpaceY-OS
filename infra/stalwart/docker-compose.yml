@@ -1,0 +1,126 @@
+# ==============================================================================
+# SpaceY-OS 树莓派 5（ARM64 / 8GB RAM / 256GB SSD）核心邮件栈编排（T2）
+# 包含：
+#   1. stalwart : Stalwart Mail Server（ARM64 原生，默认内置 RocksDB + 本地 SSD Blob）
+#   2. postgres : PostgreSQL 16（ARM64 原生，通过 COMPOSE_PROFILES=postgres 控制启停，
+#                 默认启用以兼容阶段二 Next.js BFF 与阶段三 Listmonk）
+#
+# 安全与网络边界：
+#   - 严禁映射公网 TCP 25 端口。
+#   - 内部 SMTP 2525 与 JMAP/REST HTTP 8080 仅绑定 127.0.0.1 与 WireGuard 10.8.0.2，
+#     并在 Docker 内部网络 spacey_mail_net 中向后续 BFF/Listmonk 容器暴露。
+#   - 外部邮件客户端端口（IMAPS 993 / SMTPS 465）默认不开启，需要时叠加
+#     docker-compose.mail-clients.yml 启用。
+# ==============================================================================
+
+services:
+  stalwart:
+    image: ${STALWART_IMAGE:-stalwartlabs/stalwart:v0.15}
+    container_name: spacey-stalwart
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: ${TIMEZONE:-Asia/Shanghai}
+    ports:
+      # 内部 SMTP 2525：仅承接本机校验与 VPS Edge Spooler（经 WireGuard 10.8.0.1 -> 10.8.0.2）入站
+      - "127.0.0.1:${STALWART_SMTP_PORT:-2525}:2525"
+      - "${WG_PI5_IP:-10.8.0.2}:${STALWART_SMTP_PORT:-2525}:2525"
+      # JMAP + REST Management API + Web Admin：仅限本机与 WireGuard 内网访问
+      - "127.0.0.1:${STALWART_HTTP_PORT:-8080}:8080"
+      - "${WG_PI5_IP:-10.8.0.2}:${STALWART_HTTP_PORT:-8080}:8080"
+    volumes:
+      - "${SPACEY_DATA_ROOT:-/mnt/spacey-ssd}/stalwart:/opt/stalwart"
+    networks:
+      - spacey_mail_net
+    # 树莓派 5 内存护栏：禁用 ClamAV 后常规 RSS 约 150-350MB，硬上限 512MB
+    mem_limit: ${STALWART_MEM_LIMIT:-512m}
+    memswap_limit: ${STALWART_MEM_LIMIT:-512m}
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if command -v curl >/dev/null 2>&1; then curl -fsS http://127.0.0.1:8080/healthz/ready >/dev/null 2>&1 || curl -fsS http://127.0.0.1:8080/.well-known/jmap >/dev/null 2>&1 || exit 1; else bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && exec 3<>/dev/tcp/127.0.0.1/2525' >/dev/null 2>&1 || exit 1; fi",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    container_name: spacey-postgres
+    profiles:
+      - postgres
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: ${TIMEZONE:-Asia/Shanghai}
+      POSTGRES_USER: ${POSTGRES_USER:-spacey_root}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      BFF_DB_NAME: ${BFF_DB_NAME:-spacey_bff}
+      BFF_DB_USER: ${BFF_DB_USER:-spacey_bff}
+      BFF_DB_PASSWORD: ${BFF_DB_PASSWORD:?BFF_DB_PASSWORD must be set in .env}
+      LISTMONK_DB_NAME: ${LISTMONK_DB_NAME:-listmonk}
+      LISTMONK_DB_USER: ${LISTMONK_DB_USER:-listmonk}
+      LISTMONK_DB_PASSWORD: ${LISTMONK_DB_PASSWORD:?LISTMONK_DB_PASSWORD must be set in .env}
+      STALWART_DB_NAME: ${STALWART_DB_NAME:-stalwart}
+      STALWART_DB_USER: ${STALWART_DB_USER:-stalwart}
+      STALWART_DB_PASSWORD: ${STALWART_DB_PASSWORD:?STALWART_DB_PASSWORD must be set in .env}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=100
+      - -c
+      - wal_level=minimal
+      - -c
+      - max_wal_senders=0
+      - -c
+      - synchronous_commit=on
+      - -c
+      - full_page_writes=on
+      - -c
+      - checkpoint_timeout=5min
+    # 仅绑定本机回环用于维护与 pg_dump，禁止暴露到局域网或公网；同栈容器通过 postgres:5432 通信
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - "${SPACEY_DATA_ROOT:-/mnt/spacey-ssd}/postgres:/var/lib/postgresql/data"
+      - "./postgres/init:/docker-entrypoint-initdb.d:ro"
+    networks:
+      - spacey_mail_net
+    mem_limit: ${POSTGRES_MEM_LIMIT:-512m}
+    memswap_limit: ${POSTGRES_MEM_LIMIT:-512m}
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spacey_root} -d ${POSTGRES_DB:-postgres}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+networks:
+  spacey_mail_net:
+    name: spacey_mail_net
+    driver: bridge

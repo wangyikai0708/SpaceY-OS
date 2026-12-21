@@ -1,0 +1,11 @@
+[Unit]
+Description=SpaceY-OS Daily Encrypted Backup Timer
+
+[Timer]
+OnCalendar={{BACKUP_ON_CALENDAR}}
+RandomizedDelaySec=10m
+Persistent=true
+Unit=spacey-backup.service
+
+[Install]
+WantedBy=timers.target

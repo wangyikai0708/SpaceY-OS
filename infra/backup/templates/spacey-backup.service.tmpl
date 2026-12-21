@@ -1,0 +1,15 @@
+[Unit]
+Description=SpaceY-OS Daily Encrypted Backup to Cloudflare R2 (restic)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash {{BACKUP_SCRIPT_PATH}} --env-file {{BACKUP_ENV_PATH}}
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+ProtectHome=read-only
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
