@@ -1,0 +1,17 @@
+{
+  "name": "@spacey-os/email-inbound-worker",
+  "version": "1.0.0",
+  "description": "Cloudflare Email Worker for SpaceY-OS (10ms CPU compliant, edge 550 reject, streaming HMAC forward to VPS Edge Spooler)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.2"
+  }
+}

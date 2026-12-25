@@ -1,0 +1,5 @@
+# Cloudflare Wrangler 本地开发机密变量模板（切勿提交 .dev.vars 至 Git）
+# 复制命令：cp .dev.vars.example .dev.vars
+# 生产环境请使用：npx wrangler secret put EDGE_HMAC_SECRET
+
+EDGE_HMAC_SECRET=REPLACE_WITH_64_HEX_HMAC_SECRET

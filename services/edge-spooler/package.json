@@ -1,0 +1,22 @@
+{
+  "name": "@spacey-os/edge-spooler",
+  "version": "1.0.0",
+  "description": "Lightweight HTTP-to-SMTP persistent inbound spooler for SpaceY-OS (1C2G VPS -> WireGuard -> Stalwart 2525)",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --max-old-space-size=64 dist/src/index.js",
+    "dev": "tsc -p tsconfig.json && node --max-old-space-size=64 dist/src/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/services/edge-spooler/test/*.test.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.2"
+  }
+}
