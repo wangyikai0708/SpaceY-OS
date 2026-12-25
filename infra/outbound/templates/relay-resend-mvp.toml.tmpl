@@ -12,14 +12,19 @@
 #   3. 凭据通过环境变量 OUTBOUND_RELAY_SECRET 注入，严禁将 API Key 明文写入本文件。
 # ==============================================================================
 
-[queue.outbound]
-next-hop = [
+[queue.strategy]
+route = [
   { if = "is_local_domain('', rcpt_domain)", then = "'local'" },
   { else = "'relay-daily'" },
 ]
+tls = "'default'"
+
 # 强制出站 TLS 校验，防止中间人降级攻击
-tls.starttls = "require"
-tls.dane = "optional"
+[queue.tls."default"]
+dane = "optional"
+mta-sts = "optional"
+starttls = "require"
+allow-invalid-certs = false
 
 [queue.route."relay-daily"]
 type = "relay"

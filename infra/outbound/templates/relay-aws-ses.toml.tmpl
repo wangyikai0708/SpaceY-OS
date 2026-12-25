@@ -18,14 +18,19 @@
 #   4. 凭据通过环境变量 OUTBOUND_RELAY_SECRET 注入，严禁明文写入本文件。
 # ==============================================================================
 
-[queue.outbound]
-next-hop = [
+[queue.strategy]
+route = [
   { if = "is_local_domain('', rcpt_domain)", then = "'local'" },
 {{MARKETING_NEXT_HOP_RULE}}  { else = "'relay-daily'" },
 ]
+tls = "'default'"
+
 # 强制出站 TLS 校验，保护 AWS SES SMTP 凭据与邮件内容
-tls.starttls = "require"
-tls.dane = "optional"
+[queue.tls."default"]
+dane = "optional"
+mta-sts = "optional"
+starttls = "require"
+allow-invalid-certs = false
 
 # 日常通信主通道（绑定 AWS SES Configuration Set: {{AWS_SES_CONFIG_SET_DAILY}}）
 [queue.route."relay-daily"]
