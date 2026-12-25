@@ -29,7 +29,7 @@ usage() {
 
 选项：
   --env-file <path>      指定环境变量文件（默认：infra/outbound/.env）
-  --profile <name>       覆盖中继模板：resend_mvp | aws_ses_daily
+  --profile <name>       覆盖中继模板：aws_ses_daily（默认，正式推荐）| resend_mvp（已弃用归档）
   --port <587|465>       覆盖中继端口（587=STARTTLS, 465=SMTPS 隐式 TLS）
   --config-path <path>   指定 Stalwart config.toml 路径（默认读取 STALWART_CONFIG_PATH）
   --output <path>        将渲染后的 TOML 片段写入指定文件（不改动线上 config.toml）
@@ -40,11 +40,11 @@ usage() {
   -h, --help             显示帮助信息
 
 示例：
-  # 1. 安全预览 Resend 模板（使用 .env.example 验证）
+  # 1. 安全预览 Amazon SES 默认模板（587 STARTTLS，使用 .env.example 验证）
   bash infra/outbound/scripts/render-outbound-config.sh \
-    --env-file infra/outbound/.env.example --profile resend_mvp --allow-placeholder --dry-run
+    --env-file infra/outbound/.env.example --profile aws_ses_daily --allow-placeholder --dry-run
 
-  # 2. 安全预览 AWS SES 模板（465 隐式 TLS）
+  # 2. 安全预览 Amazon SES 模板（465 SMTPS 隐式 TLS）
   bash infra/outbound/scripts/render-outbound-config.sh \
     --env-file infra/outbound/.env.example --profile aws_ses_daily --port 465 --allow-placeholder --dry-run
 
@@ -122,9 +122,14 @@ fi
 
 load_env_file "$ENV_FILE"
 
-OUTBOUND_PROFILE="${PROFILE_OVERRIDE:-${OUTBOUND_PROFILE:-resend_mvp}}"
+OUTBOUND_PROFILE="${PROFILE_OVERRIDE:-${OUTBOUND_PROFILE:-aws_ses_daily}}"
 OUTBOUND_PORT="${PORT_OVERRIDE:-${OUTBOUND_PORT:-587}}"
 TARGET_CONFIG="${CONFIG_PATH_OVERRIDE:-${STALWART_CONFIG_PATH:-/mnt/spacey-ssd/stalwart/etc/config.toml}}"
+
+# 兼容本机 aws-ses.env 使用 AWS_SES_SMTP_PASS 命名
+if [[ -z "${OUTBOUND_RELAY_SECRET:-}" && -n "${AWS_SES_SMTP_PASS:-}" ]]; then
+  export OUTBOUND_RELAY_SECRET="${AWS_SES_SMTP_PASS}"
+fi
 
 case "$OUTBOUND_PORT" in
   587) OUTBOUND_TLS_IMPLICIT="false" ;;
@@ -177,6 +182,7 @@ require_non_placeholder OUTBOUND_RELAY_SECRET
 TEMPLATE_FILE=""
 case "$OUTBOUND_PROFILE" in
   resend_mvp)
+    log_warn "resend_mvp 方案已正式弃用，SpaceY-OS 已全面切换至 aws_ses_daily（Amazon SES），请仅用于历史回归或特殊测试。"
     require_non_placeholder RESEND_SMTP_HOST
     require_non_placeholder RESEND_SMTP_USER
     TEMPLATE_FILE="${TEMPLATES_DIR}/relay-resend-mvp.toml.tmpl"
@@ -187,7 +193,7 @@ case "$OUTBOUND_PROFILE" in
     TEMPLATE_FILE="${TEMPLATES_DIR}/relay-aws-ses.toml.tmpl"
     ;;
   *)
-    log_error "不支持的 OUTBOUND_PROFILE：${OUTBOUND_PROFILE}（可选：resend_mvp | aws_ses_daily）"
+    log_error "不支持的 OUTBOUND_PROFILE：${OUTBOUND_PROFILE}（正式推荐：aws_ses_daily；归档兼容：resend_mvp）"
     exit 1
     ;;
 esac

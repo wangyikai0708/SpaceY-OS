@@ -13,24 +13,34 @@
 
 ---
 
-## 2. 两套方案选型对比（Resend MVP 过渡 vs AWS SES 正式）
+## 2. 正式选型结论：全面采用 Amazon SES（`aws_ses_daily`）
 
-| 维度 | 方案 A：Resend SMTP（MVP 快速启动） | 方案 B：AWS SES SMTP（正式多域名运营） |
+> **选型决策（2026-12-25 拍板）**：SpaceY-OS 已**正式弃用 Resend 方案**，直接采用 **Amazon SES（`aws_ses_daily`）** 作为唯一正式出站发信中继。以下对比仅作归档参考；仓库中保留的 `relay-resend-mvp.toml.tmpl` 已标为弃用，请勿用于新域名或生产环境。
+
+| 维度 | Amazon SES SMTP（`aws_ses_daily`，**正式唯一方案**） | ~~Resend SMTP（`resend_mvp`，已弃用）~~ |
 | :--- | :--- | :--- |
-| **开通速度** | 极快（无沙盒工单，几分钟完成域名验证并对外发信） | 需提交一次退出 Sandbox 工单（通常 24 小时内获批） |
-| **免费/计费门槛** | 免费档 `3,000 封/月`（上限 `100 封/天`，最多 `1` 个自定义域；多域名需 Pro `$20/月`） | 按量付费 `$0.10 / 1,000 封`，**支持无限自定义域名**，日常发信月账单常年 `< $1` |
-| **营销通道隔离** | 基础单通道，不适合大规模营销 | 原生支持多 Configuration Set（`spacey-daily` / `spacey-marketing`）与独立 SNS 退信回调 |
-| **底层基础设施** | 底层同样基于 AWS SES，DNS 可平滑过渡 | 原生 AWS SES，全链路可控 |
-| **适用建议** | 仅需先在 `skotor.com` 单域快速跑通外发验收、暂未准备 AWS 账号时 | **多域名自建邮箱的最终主力方案**；若已有 AWS 账号建议直接一步到位 |
+| **多域名与成本** | **支持无限自有域名**，按量付费 `$0.10 / 1,000 封`，日常月账单 `< $1` | 免费档仅 `1` 个自定义域，多域名需 `$20/月` |
+| **营销通道隔离** | 原生支持多 Configuration Set（`spacey-daily` / `spacey-marketing`）与独立 SNS 退信回调 | 基础单通道，不适合长期营销隔离 |
+| **开通前提** | 完成 Domain Identity + Easy DKIM + Custom MAIL FROM，并提交一次退出沙盒工单（见 `aws-ses-sandbox-exit.md`） | —（已弃用） |
+
+### 实机部署所需本地凭据约定（`aws-ses.env`，权限 `600`，严禁入库）
+
+在运维机 `C:\Users\wangy\.spacey\aws-ses.env`（或树莓派 `/opt/spacey-os/infra/outbound/.env`）提供以下 5 个字段即可自动完成 Cloudflare DNS 写入与树莓派 Stalwart 中继部署：
+
+- `AWS_SES_REGION`（如 `us-east-1` 或 `ap-southeast-1`）
+- `AWS_SES_SMTP_USER`（SES SMTP 用户名）
+- `AWS_SES_SMTP_PASS`（SES SMTP 密码，自动映射为容器环境变量 `OUTBOUND_RELAY_SECRET`）
+- `AWS_SES_DKIM_TOKENS`（3 个 Easy DKIM Token，逗号分隔）
+- `AWS_SES_CONFIG_SET_DAILY`（默认 `spacey-daily`）
 
 ---
 
 ## 3. 文件清单
 
-- `.env.example`：中继环境变量模板（实机请 `cp .env.example .env && chmod 600 .env`）
+- `.env.example`：Amazon SES 出站中继环境变量模板（默认 `OUTBOUND_PROFILE=aws_ses_daily`，实机请 `cp .env.example .env && chmod 600 .env`）
 - `docker-compose.outbound.yml`：非侵入式 Compose 叠加文件，将 `.env` 中的中继密钥注入 `spacey-stalwart`
-- `templates/relay-resend-mvp.toml.tmpl`：Resend SMTP（587/465）配置模板
-- `templates/relay-aws-ses.toml.tmpl`：AWS SES SMTP（587/465 + Configuration Set + 预留营销通道）配置模板
+- `templates/relay-aws-ses.toml.tmpl`：**正式主力** AWS SES SMTP（587/465 + Configuration Set + 预留营销通道）配置模板
+- `templates/relay-resend-mvp.toml.tmpl`：`[已弃用归档]` 历史 Resend 过渡模板，生产请勿使用
 - `scripts/render-outbound-config.sh`：配置渲染、安全预览（`--dry-run`）、原子切换（`--apply`）与回滚（`--rollback`）脚本
 - `aws-ses-guardrails.md` & `templates/aws-budget-5usd.json`：AWS Budgets `$5` 月度告警与 SES 每日发信限额/防刷护栏指引
 - `aws-ses-sandbox-exit.md`：中英文对照 AWS SES 退出沙盒工单申请模板

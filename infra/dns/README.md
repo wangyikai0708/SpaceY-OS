@@ -6,6 +6,8 @@
 
 ## 1. 单域名标准 DNS 清单
 
+> **正式选型**：SpaceY-OS 已全面采用 **Amazon SES（`aws_ses_daily`）** 作为正式出站中继（Resend 方案已正式弃用，对应模板仅作历史归档）。
+>
 > **Cloudflare 铁律**：所有邮件相关记录（`MX`、`TXT`、`CNAME`、`mail` / `ingest` 的 `A` 记录）在 Cloudflare 中**必须设置为灰云（DNS Only / `Proxied = false`）**，否则会导致 DKIM 失效或 IMAPS/SMTPS 连接失败。
 
 | 记录项 | 级别 | 主机名（Host） | 类型 | AWS SES 正式版值 | Resend MVP 过渡版值 |
@@ -17,8 +19,8 @@
 | **Custom MAIL FROM** | 推荐 / Resend 必需 | `bounce`（SES） / `send`（Resend） | `MX` + `TXT` | `MX 10 feedback-smtp.<region>.amazonses.com`<br>`TXT "v=spf1 include:amazonses.com ~all"` | `send.<domain>` 同左 |
 
 完整可直接参考的 Zone 模板见：
-- `templates/domain-dns-aws-ses.zone.tmpl`（正式运营版）
-- `templates/domain-dns-resend-mvp.zone.tmpl`（MVP 过渡版）
+- `templates/domain-dns-aws-ses.zone.tmpl`（**正式运营唯一标准模板**）
+- `templates/domain-dns-resend-mvp.zone.tmpl`（`[已弃用归档]` 历史 Resend 过渡模板，新域请勿使用）
 
 ---
 
