@@ -73,9 +73,14 @@ json_escape() {
 
 principal_exists() {
   local name="$1"
-  local code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' -u "$AUTH_CRED" "${API_BASE}/api/principal/${name}")"
-  [[ "$code" == "200" ]]
+  local resp http_code body
+  resp="$(curl -sS -w '\n%{http_code}' -u "$AUTH_CRED" "${API_BASE}/api/principal/${name}")"
+  http_code="${resp##*$'\n'}"
+  body="${resp%$'\n'*}"
+  # Stalwart v0.15 在查无此项时同样返回 HTTP 200 与 {"error":"notFound",...}，必须校验响应体
+  [[ "$http_code" == "200" ]] \
+    && printf '%s' "$body" | grep -q '"data"' \
+    && ! printf '%s' "$body" | grep -q '"error"'
 }
 
 ensure_domain() {
@@ -103,7 +108,7 @@ ensure_domain() {
   http_code="${resp##*$'\n'}"
   body="${resp%$'\n'*}"
 
-  if [[ "$http_code" == "200" || "$http_code" == "201" ]]; then
+  if [[ ( "$http_code" == "200" || "$http_code" == "201" ) ]] && ! printf '%s' "$body" | grep -q '"error"'; then
     log_info "已创建测试域名：${domain}"
   else
     die "创建测试域名 ${domain} 失败（HTTP ${http_code}）：${body}"
@@ -117,12 +122,18 @@ ensure_mailbox() {
   local password="$4"
   local email="${local_part}@${domain}"
 
-  # Stalwart /api/principal 接受明文 secret（服务端自动哈希存储）或已哈希 secret
+  # 优先在客户端生成 SHA-512 crypt 哈希存入 Stalwart（避免明文 secret 落盘）
+  local stored_secret="$password"
+  if command -v openssl >/dev/null 2>&1 && openssl passwd -6 -stdin >/dev/null 2>&1 <<< "$password"; then
+    stored_secret="$(openssl passwd -6 -stdin <<< "$password")"
+  fi
+
+  # Stalwart v0.15 个体账号必须显式赋予 roles=["user"] 才能登录 JMAP/IMAP/SMTP
   local payload_log payload_real
-  payload_log="$(printf '{"type":"individual","name":"%s","description":"%s","emails":["%s"],"secrets":["***REDACTED***"],"quota":1073741824}' \
+  payload_log="$(printf '{"type":"individual","name":"%s","description":"%s","emails":["%s"],"roles":["user"],"secrets":["***REDACTED***"],"quota":1073741824}' \
     "$(json_escape "$email")" "$(json_escape "$desc")" "$(json_escape "$email")")"
-  payload_real="$(printf '{"type":"individual","name":"%s","description":"%s","emails":["%s"],"secrets":["%s"],"quota":1073741824}' \
-    "$(json_escape "$email")" "$(json_escape "$desc")" "$(json_escape "$email")" "$(json_escape "$password")")"
+  payload_real="$(printf '{"type":"individual","name":"%s","description":"%s","emails":["%s"],"roles":["user"],"secrets":["%s"],"quota":1073741824}' \
+    "$(json_escape "$email")" "$(json_escape "$desc")" "$(json_escape "$email")" "$(json_escape "$stored_secret")")"
 
   if [[ "$DRY_RUN" == "true" ]]; then
     log_info "[DRY-RUN] POST ${API_BASE}/api/principal -> ${payload_log}"
@@ -142,7 +153,7 @@ ensure_mailbox() {
   http_code="${resp##*$'\n'}"
   body="${resp%$'\n'*}"
 
-  if [[ "$http_code" == "200" || "$http_code" == "201" ]]; then
+  if [[ ( "$http_code" == "200" || "$http_code" == "201" ) ]] && ! printf '%s' "$body" | grep -q '"error"'; then
     log_info "已创建多域名测试邮箱：${email}（配额 1 GiB）"
   else
     die "创建测试邮箱 ${email} 失败（HTTP ${http_code}）：${body}"

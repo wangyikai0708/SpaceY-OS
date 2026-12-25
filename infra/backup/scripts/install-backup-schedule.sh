@@ -16,6 +16,7 @@ RENDER_ONLY="false"
 RENDER_DIR=""
 INSTALL_PACKAGES="true"
 ENABLE_QUARTERLY_DRILL="true"
+ENABLE_TIMERS="true"
 
 usage() {
   cat <<'EOF'
@@ -27,6 +28,7 @@ usage() {
   --render-only <DIR>     仅校验并渲染全部定时模板到指定目录，不修改宿主机
   --no-install-pkg        跳过自动 apt 安装 restic / rsync
   --no-quarterly-drill    不启用季度自动恢复演练定时器（仅启用每日备份）
+  --no-enable             仅安装 restic/rsync 与 unit 文件，暂不 enable/start 定时器（待填入 R2 凭据后手动启用）
   -h, --help              显示本帮助信息
 EOF
 }
@@ -52,6 +54,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-quarterly-drill)
       ENABLE_QUARTERLY_DRILL="false"
+      shift
+      ;;
+    --no-enable)
+      ENABLE_TIMERS="false"
       shift
       ;;
     -h|--help)
@@ -116,13 +122,20 @@ if [[ "$SCHEDULER" == "systemd" ]]; then
   render_template "${TEMPLATE_DIR}/spacey-restore-drill.timer.tmpl" /etc/systemd/system/spacey-restore-drill.timer 644
 
   systemctl daemon-reload
-  systemctl enable --now spacey-backup.timer
-  if [[ "$ENABLE_QUARTERLY_DRILL" == "true" ]]; then
-    systemctl enable --now spacey-restore-drill.timer
+  if [[ "$ENABLE_TIMERS" == "true" ]]; then
+    systemctl enable --now spacey-backup.timer
+    if [[ "$ENABLE_QUARTERLY_DRILL" == "true" ]]; then
+      systemctl enable --now spacey-restore-drill.timer
+    fi
+    log_info "已启用 systemd 定时备份："
+    systemctl list-timers --no-pager 'spacey-*' || true
+  else
+    log_info "已安装 systemd 备份单元与定时器（按 --no-enable 暂未启用）："
+    log_info "  - /etc/systemd/system/spacey-backup.{service,timer}"
+    log_info "  - /etc/systemd/system/spacey-restore-drill.{service,timer}"
+    log_info "填入 R2 凭据并初始化仓库后，执行以下命令启用："
+    log_info "  sudo systemctl enable --now spacey-backup.timer spacey-restore-drill.timer"
   fi
-
-  log_info "已启用 systemd 定时备份："
-  systemctl list-timers --no-pager 'spacey-*' || true
 else
   render_template "${TEMPLATE_DIR}/spacey-backup.cron.tmpl" /etc/cron.d/spacey-backup 644
   chown root:root /etc/cron.d/spacey-backup

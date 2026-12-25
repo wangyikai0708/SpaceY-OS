@@ -108,9 +108,18 @@ if command -v docker >/dev/null 2>&1; then
     pass "未运行重型 ClamAV 容器（内存护栏合规）"
   fi
 
-  # 读取 Stalwart 实际内存占用（MiB）
+  # 读取 Stalwart 实际内存占用（树莓派 OS 默认未启用 memory cgroup 时 docker stats 返回 0B，回退至进程 RSS）
   MEM_USAGE="$(docker stats --no-stream --format '{{.MemUsage}}' spacey-stalwart 2>/dev/null | awk '{print $1}' || true)"
-  if [[ -n "$MEM_USAGE" ]]; then
+  if [[ -z "$MEM_USAGE" || "$MEM_USAGE" == "0B" || "$MEM_USAGE" == "0.00B" ]]; then
+    STALWART_PID="$(docker inspect -f '{{.State.Pid}}' spacey-stalwart 2>/dev/null || true)"
+    if [[ -n "$STALWART_PID" && "$STALWART_PID" != "0" ]]; then
+      RSS_KB="$(ps -o rss= --ppid "$STALWART_PID" -p "$STALWART_PID" 2>/dev/null | awk '{sum+=$1} END {print sum+0}' || echo 0)"
+      if (( RSS_KB > 0 )); then
+        MEM_USAGE="$(awk -v kb="$RSS_KB" 'BEGIN {printf "%.1fMiB (RSS)", kb/1024}')"
+      fi
+    fi
+  fi
+  if [[ -n "$MEM_USAGE" && "$MEM_USAGE" != "0B" ]]; then
     pass "Stalwart 当前内存占用：${MEM_USAGE}（目标常驻 150-350MiB，上限 ${STALWART_MEM_LIMIT:-512m}）"
   else
     warn "未能读取 Stalwart 内存统计"
@@ -177,10 +186,10 @@ else
   warn "未在 .env 配置 STALWART_ADMIN_PASSWORD，跳过 REST Management API 鉴权校验"
 fi
 
-# 7. JMAP Discovery 与 Mailbox/get 测试（使用测试邮箱 1）
+# 7. JMAP Discovery 与 Mailbox/get 测试（使用测试邮箱 1；/.well-known/jmap 返回 307 -> /jmap/session，必须带 -L）
 if [[ -n "${DEMO_USER_1_LOCAL:-}" && -n "${DEMO_DOMAIN_1:-}" && -n "${DEMO_MAILBOX_PASSWORD:-}" && "$DEMO_MAILBOX_PASSWORD" != REPLACE_WITH_* ]]; then
   DEMO_EMAIL="${DEMO_USER_1_LOCAL}@${DEMO_DOMAIN_1}"
-  JMAP_SESSION="$(curl -sS -u "${DEMO_EMAIL}:${DEMO_MAILBOX_PASSWORD}" \
+  JMAP_SESSION="$(curl -sS -L -u "${DEMO_EMAIL}:${DEMO_MAILBOX_PASSWORD}" \
     "http://127.0.0.1:${STALWART_HTTP_PORT}/.well-known/jmap" || true)"
   if printf '%s' "$JMAP_SESSION" | grep -q '"urn:ietf:params:jmap:mail"'; then
     pass "JMAP Discovery 会话校验通过（${DEMO_EMAIL} 支持 urn:ietf:params:jmap:mail）"

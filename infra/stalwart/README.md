@@ -146,16 +146,16 @@ curl -fsS -u "${STALWART_ADMIN_USER}:${STALWART_ADMIN_PASSWORD}" \
   -H "Content-Type: application/json" \
   -d '{"type":"domain","name":"brand-b.example.com","description":"Test Domain B"}'
 
-# 2) 在两个不同域名下分别创建测试邮箱账号（配额 1 GiB）
+# 2) 在两个不同域名下分别创建测试邮箱账号（配额 1 GiB，赋予 user 角色）
 curl -fsS -u "${STALWART_ADMIN_USER}:${STALWART_ADMIN_PASSWORD}" \
   -X POST "http://127.0.0.1:8080/api/principal" \
   -H "Content-Type: application/json" \
-  -d "{\"type\":\"individual\",\"name\":\"ops@brand-a.example.com\",\"description\":\"Ops A\",\"emails\":[\"ops@brand-a.example.com\"],\"secrets\":[\"${DEMO_MAILBOX_PASSWORD}\"],\"quota\":1073741824}"
+  -d "{\"type\":\"individual\",\"name\":\"ops@brand-a.example.com\",\"description\":\"Ops A\",\"emails\":[\"ops@brand-a.example.com\"],\"roles\":[\"user\"],\"secrets\":[\"${DEMO_MAILBOX_PASSWORD}\"],\"quota\":1073741824}"
 
 curl -fsS -u "${STALWART_ADMIN_USER}:${STALWART_ADMIN_PASSWORD}" \
   -X POST "http://127.0.0.1:8080/api/principal" \
   -H "Content-Type: application/json" \
-  -d "{\"type\":\"individual\",\"name\":\"hello@brand-b.example.com\",\"description\":\"Hello B\",\"emails\":[\"hello@brand-b.example.com\"],\"secrets\":[\"${DEMO_MAILBOX_PASSWORD}\"],\"quota\":1073741824}"
+  -d "{\"type\":\"individual\",\"name\":\"hello@brand-b.example.com\",\"description\":\"Hello B\",\"emails\":[\"hello@brand-b.example.com\"],\"roles\":[\"user\"],\"secrets\":[\"${DEMO_MAILBOX_PASSWORD}\"],\"quota\":1073741824}"
 ```
 
 ### 3. 全项自动化验收脚本
@@ -179,8 +179,8 @@ curl -fsS -u "${STALWART_ADMIN_USER}:${STALWART_ADMIN_PASSWORD}" \
 #### B. JMAP Discovery 与 `Mailbox/get` 验证（验证阶段二 BFF 对接能力）
 
 ```bash
-# 1) 获取 JMAP Session 与账号 ID
-curl -fsS -u "ops@brand-a.example.com:${DEMO_MAILBOX_PASSWORD}" \
+# 1) 获取 JMAP Session 与账号 ID（/.well-known/jmap 返回 307 重定向至 /jmap/session，需加 -L）
+curl -fsSL -u "ops@brand-a.example.com:${DEMO_MAILBOX_PASSWORD}" \
   "http://127.0.0.1:8080/.well-known/jmap"
 
 # 2) 将上一步返回的 primaryAccounts["urn:ietf:params:jmap:mail"] 替换 <ACCOUNT_ID> 后查询文件夹

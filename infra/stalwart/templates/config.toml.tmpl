@@ -17,11 +17,17 @@ max-connections = 256
 # ------------------------------------------------------------------------------
 
 # 内部 SMTP 2525：仅通过 Docker 内网 / WireGuard（10.8.0.2）接收 VPS Edge Spooler 入站投递
-# 走完整原生反垃圾评分、DMARC/DKIM 校验与 Sieve 过滤管线，无需开放公网 25 端口
-[server.listener."smtp-internal"]
+# 走完整原生反垃圾评分、DMARC/DKIM 校验与 Sieve 过滤管线，无需开放公网 25 端口。
+# 注意：
+#   1) 监听器名称保持为 "smtp"，以便命中 Stalwart 内置入站 MTA 规则（允许未认证入站投递至本地域名，
+#      同时由下方 [session.rcpt].relay 严格禁止开放中继）；绑定端口仍为内部 2525，绝不监听 25。
+#   2) WireGuard 隧道已提供端到端传输加密，关闭内部 2525 的 STARTTLS 广播（tls.enable = false），
+#      避免无公网证书时 Stalwart 自签证书触发 Edge Spooler（SMTP_STARTTLS=auto）握手拒绝。
+[server.listener."smtp"]
 bind = ["[::]:2525"]
 protocol = "smtp"
 tls.implicit = false
+tls.enable = false
 
 # JMAP + REST Management API + Web Admin（供后续 Next.js BFF 及管理员内网调用）
 [server.listener."http"]
@@ -89,6 +95,15 @@ secret = "{{STALWART_ADMIN_SECRET_HASH}}"
 # ------------------------------------------------------------------------------
 # 4. SMTP 会话策略、内部入站安全与防开放中继
 # ------------------------------------------------------------------------------
+
+# 内部入站端口为 2525（非标准 25），必须显式放行该监听器的未认证入站 MAIL FROM，
+# 否则 Stalwart 默认规则（local_port != 25）会返回 503 5.5.1 You must authenticate first。
+# 下方 [session.rcpt].relay 确保未认证会话只能投递到本地域名，严禁开放中继。
+[session.auth]
+require = [
+  { if = "listener == 'smtp'", then = false },
+  { else = true },
+]
 
 [session.rcpt]
 directory = "'internal'"

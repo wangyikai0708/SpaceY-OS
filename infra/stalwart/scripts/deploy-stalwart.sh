@@ -147,10 +147,11 @@ sysctl -q -p /etc/sysctl.d/99-spacey-nonlocal-bind.conf
 
 if systemctl list-unit-files docker.service >/dev/null 2>&1; then
   mkdir -p /etc/systemd/system/docker.service.d
-  cat > /etc/systemd/system/docker.service.d/10-spacey-wireguard.conf <<'EOF'
+  cat > /etc/systemd/system/docker.service.d/10-spacey-wireguard.conf <<EOF
 [Unit]
 After=wg-quick@wg0.service
 Wants=wg-quick@wg0.service
+RequiresMountsFor=${SPACEY_DATA_ROOT}
 EOF
   systemctl daemon-reload
 fi
