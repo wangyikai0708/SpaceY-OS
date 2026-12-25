@@ -1,0 +1,11 @@
+[Unit]
+Description=SpaceY-OS Quarterly Restore Drill Timer
+
+[Timer]
+OnCalendar={{DRILL_ON_CALENDAR}}
+RandomizedDelaySec=15m
+Persistent=true
+Unit=spacey-restore-drill.service
+
+[Install]
+WantedBy=timers.target

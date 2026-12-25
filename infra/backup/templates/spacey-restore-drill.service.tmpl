@@ -1,0 +1,14 @@
+[Unit]
+Description=SpaceY-OS Quarterly Backup Restore Integrity Drill (restic)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash {{DRILL_SCRIPT_PATH}} --env-file {{BACKUP_ENV_PATH}}
+Nice=15
+IOSchedulingClass=idle
+ProtectHome=read-only
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal

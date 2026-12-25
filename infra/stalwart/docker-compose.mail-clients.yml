@@ -1,0 +1,17 @@
+# ==============================================================================
+# SpaceY-OS 可选扩展编排：预留第三方邮件客户端 IMAPS (993) / SMTPS (465) 端口
+# 适用场景：当需要通过 Apple Mail / Thunderbird / 手机原生客户端收发邮件时启用。
+#
+# 使用前必须先完成：
+#   1. 在 ${SPACEY_DATA_ROOT}/stalwart/etc/config.toml 中取消 submissions (465) 与 imaps (993) 注释并配置 TLS 证书；
+#   2. 在树莓派 UFW 放行仅来自 WireGuard 10.8.0.1 的 993/tcp 与 465/tcp，并在 VPS 配置流式透传；
+#   3. 使用叠加编排启动：
+#      docker compose -f docker-compose.yml -f docker-compose.mail-clients.yml up -d
+# ==============================================================================
+
+services:
+  stalwart:
+    ports:
+      # 仅绑定 WireGuard 内网 IP（由 VPS 边缘安全透传），不向家庭局域网全网暴露
+      - "${WG_PI5_IP:-10.8.0.2}:${STALWART_IMAPS_PORT:-993}:993"
+      - "${WG_PI5_IP:-10.8.0.2}:${STALWART_SMTPS_PORT:-465}:465"

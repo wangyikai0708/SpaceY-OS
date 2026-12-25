@@ -1,0 +1,10 @@
+# SpaceY-OS 异地加密备份 Cron 备选模板（适用于不使用 systemd timer 的场景）
+# 安装路径：/etc/cron.d/spacey-backup（权限 644，属主 root:root）
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# 每日凌晨 03:30 执行 PostgreSQL + Stalwart 一致性加密备份至 Cloudflare R2
+30 3 * * * root bash {{BACKUP_SCRIPT_PATH}} --env-file {{BACKUP_ENV_PATH}} >> /var/log/spacey-backup.log 2>&1
+
+# 每季度首月（1/4/7/10 月）1 日 04:30 执行隔离目录恢复完整性演练
+30 4 1 1,4,7,10 * root bash {{DRILL_SCRIPT_PATH}} --env-file {{BACKUP_ENV_PATH}} >> /var/log/spacey-restore-drill.log 2>&1

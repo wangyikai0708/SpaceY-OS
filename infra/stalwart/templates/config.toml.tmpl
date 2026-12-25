@@ -1,0 +1,210 @@
+# ==============================================================================
+# SpaceY-OS Stalwart Mail Server 初始配置模板（适用于 stalwartlabs/stalwart:v0.15）
+# 渲染方式：由 infra/stalwart/scripts/deploy-stalwart.sh 自动渲染至
+#           ${SPACEY_DATA_ROOT}/stalwart/etc/config.toml（权限 600）
+# 架构约束：
+#   1. 禁止暴露公网 TCP 25 端口；入站邮件仅通过内部 SMTP 2525 承接 VPS Edge Spooler。
+#   2. 完整保留 Stalwart 原生反垃圾与 Sieve 投递管线，禁用重型 ClamAV，内存控制在 150-350MB。
+#   3. HTTP 8080 同时提供 JMAP、REST Management API 与 Web Admin，仅限内网/WireGuard 访问。
+# ==============================================================================
+
+[server]
+hostname = "{{STALWART_HOSTNAME}}"
+max-connections = 256
+
+# ------------------------------------------------------------------------------
+# 1. 网络监听器（Listeners）
+# ------------------------------------------------------------------------------
+
+# 内部 SMTP 2525：仅通过 Docker 内网 / WireGuard（10.8.0.2）接收 VPS Edge Spooler 入站投递
+# 走完整原生反垃圾评分、DMARC/DKIM 校验与 Sieve 过滤管线，无需开放公网 25 端口。
+# 注意：
+#   1) 监听器名称保持为 "smtp"，以便命中 Stalwart 内置入站 MTA 规则（允许未认证入站投递至本地域名，
+#      同时由下方 [session.rcpt].relay 严格禁止开放中继）；绑定端口仍为内部 2525，绝不监听 25。
+#   2) WireGuard 隧道已提供端到端传输加密，关闭内部 2525 的 STARTTLS 广播（tls.enable = false），
+#      避免无公网证书时 Stalwart 自签证书触发 Edge Spooler（SMTP_STARTTLS=auto）握手拒绝。
+[server.listener."smtp"]
+bind = ["[::]:2525"]
+protocol = "smtp"
+tls.implicit = false
+tls.enable = false
+
+# JMAP + REST Management API + Web Admin（供后续 Next.js BFF 及管理员内网调用）
+[server.listener."http"]
+bind = ["[::]:8080"]
+protocol = "http"
+tls.implicit = false
+
+# --- 可选：预留给第三方邮件客户端（Apple Mail / Thunderbird / 手机原生邮箱）---
+# 如需启用，请：
+#   1) 在 Web Admin 或下方配置有效的 TLS 证书（建议通过 ACME 或同步 Caddy 证书）
+#   2) 取消以下两段注释
+#   3) 使用 docker-compose.mail-clients.yml 启动并开放 VPS 侧透传
+#
+# [server.listener."submissions"]
+# bind = ["[::]:465"]
+# protocol = "smtp"
+# tls.implicit = true
+#
+# [server.listener."imaps"]
+# bind = ["[::]:993"]
+# protocol = "imap"
+# tls.implicit = true
+
+# ------------------------------------------------------------------------------
+# 2. 存储与目录（默认单机 RocksDB + 本地 SSD；极低运维成本与内存占用）
+# ------------------------------------------------------------------------------
+
+[storage]
+data = "rocksdb"
+fts = "rocksdb"
+blob = "rocksdb"
+lookup = "rocksdb"
+directory = "internal"
+
+[store."rocksdb"]
+type = "rocksdb"
+path = "/opt/stalwart/data"
+compression = "lz4"
+
+# --- 可选：PostgreSQL 16 存储后端参考（未来多节点扩展或统一归档时可切换）---
+# 注意：阶段一/二推荐 Stalwart 保持内置 RocksDB（内存低、单机延迟最低），
+#       同栈部署的 PostgreSQL 16 专供阶段二 Next.js BFF 与阶段三 Listmonk 使用。
+# [store."postgresql"]
+# type = "postgresql"
+# host = "postgres"
+# port = 5432
+# database = "stalwart"
+# user = "stalwart"
+# password = "%{env:STALWART_DB_PASSWORD}%"
+# timeout = "15s"
+# pool.max-connections = 10
+
+[directory."internal"]
+type = "internal"
+store = "rocksdb"
+
+# ------------------------------------------------------------------------------
+# 3. 管理员认证（SHA-512 哈希由 gen-secrets.sh 生成，严禁明文入库）
+# ------------------------------------------------------------------------------
+
+[authentication.fallback-admin]
+user = "{{STALWART_ADMIN_USER}}"
+secret = "{{STALWART_ADMIN_SECRET_HASH}}"
+
+# ------------------------------------------------------------------------------
+# 4. SMTP 会话策略、内部入站安全与防开放中继
+# ------------------------------------------------------------------------------
+
+# 内部入站端口为 2525（非标准 25），必须显式放行该监听器的未认证入站 MAIL FROM，
+# 否则 Stalwart 默认规则（local_port != 25）会返回 503 5.5.1 You must authenticate first。
+# 下方 [session.rcpt].relay 确保未认证会话只能投递到本地域名，严禁开放中继。
+[session.auth]
+require = [
+  { if = "listener == 'smtp'", then = false },
+  { else = true },
+]
+
+[session.rcpt]
+directory = "'internal'"
+subaddressing = true
+# 仅允许已认证用户外发中继，严禁开放中继（Open Relay）
+relay = [
+  { if = "!is_empty(authenticated_as)", then = true },
+  { else = false },
+]
+
+[session.data.limits]
+# 单会话最大邮件数与单封邮件体积（默认 25 MiB，与 Cloudflare Email Routing 限制一致）
+messages = 25
+size = {{STALWART_MAX_MESSAGE_SIZE}}
+received-headers = 50
+
+# 内部 SMTP 2525 由 VPS Edge Spooler 经 WireGuard 投递：
+# 保留 Stalwart 内置轻量反垃圾引擎与 Sieve 过滤管线，严禁接入重型 ClamAV 杀毒容器/Milter，
+# 从而将树莓派 5 上的 Stalwart 常驻内存稳控在 150-350MB 级别。
+# （说明：未配置 antivirus/clamav 即保持禁用状态；反垃圾规则使用 Stalwart 内置默认配置，
+#  可在启动后于 Web Admin -> Settings -> Spam Filter 中按需微调阈值。）
+
+# ------------------------------------------------------------------------------
+# 5. 发信频率限流策略（防账号被盗刷爆 AWS SES / Resend 额度）
+#    - 单用户：每小时 <= {{RATE_LIMIT_USER_HOURLY}} 封、每日 <= {{RATE_LIMIT_USER_DAILY}} 封
+#    - 单域名：每小时 <= {{RATE_LIMIT_DOMAIN_HOURLY}} 封、每日 <= {{RATE_LIMIT_DOMAIN_DAILY}} 封
+# ------------------------------------------------------------------------------
+
+# 认证发信会话级限流（按认证账号小时/日限额）
+[[session.throttle]]
+match = { if = "!is_empty(authenticated_as)", then = true, else = false }
+key = ["authenticated-as"]
+rate = "{{RATE_LIMIT_USER_HOURLY}}/1h"
+
+[[session.throttle]]
+match = { if = "!is_empty(authenticated_as)", then = true, else = false }
+key = ["authenticated-as"]
+rate = "{{RATE_LIMIT_USER_DAILY}}/1d"
+
+# 出站队列级限流（覆盖通过 JMAP EmailSubmission 与 SMTP 提交的全部发信，按发件人及发件域名双维度限流）
+[[queue.throttle]]
+key = ["sender"]
+rate = "{{RATE_LIMIT_USER_HOURLY}}/1h"
+concurrency = 3
+
+[[queue.throttle]]
+key = ["sender"]
+rate = "{{RATE_LIMIT_USER_DAILY}}/1d"
+concurrency = 5
+
+[[queue.throttle]]
+key = ["sender-domain"]
+rate = "{{RATE_LIMIT_DOMAIN_HOURLY}}/1h"
+concurrency = 5
+
+[[queue.throttle]]
+key = ["sender-domain"]
+rate = "{{RATE_LIMIT_DOMAIN_DAILY}}/1d"
+concurrency = 10
+
+# ------------------------------------------------------------------------------
+# 6. 出站路由骨架（站内多域名直投 + 预留 T4 第三方中继 Smart Host）
+# ------------------------------------------------------------------------------
+
+[queue.outbound]
+# 站内多域名互发直接本地投递，不消耗 AWS SES / Resend 额度；
+# 阶段一 T2 默认禁用外域直连 TCP 25（else = false），待 T4（EMAIL-5）配置好
+# Resend / AWS SES 587/465 中继后将 else 切换为 "'relay-daily'"。
+next-hop = [
+  { if = "is_local_domain('', rcpt_domain)", then = "'local'" },
+  { else = false },
+]
+
+# --- T4（EMAIL-5）出站中继预留模板（配置好中继凭据后启用）---
+# [queue.route."relay-daily"]
+# type = "relay"
+# address = "smtp.resend.com"           # 或 email-smtp.us-east-1.amazonaws.com
+# port = 587
+# protocol = "smtp"
+# tls.implicit = false
+# tls.allow-invalid-certs = false
+# auth.username = "resend"              # 或 AWS SES SMTP Username
+# auth.secret = "%{env:OUTBOUND_RELAY_SECRET}%"
+
+# ------------------------------------------------------------------------------
+# 7. JMAP 与 HTTP 接口配置（面向阶段二 Next.js BFF）
+# ------------------------------------------------------------------------------
+
+[http]
+use-x-forwarded = true
+permissive-cors = false
+
+[jmap.rate-limit]
+account = "300/1m"
+
+# ------------------------------------------------------------------------------
+# 8. 结构化日志（输出至 stdout，由 Docker json-file 驱动按 20MB x 5 轮转）
+# ------------------------------------------------------------------------------
+
+[tracer."stdout"]
+type = "stdout"
+level = "{{STALWART_LOG_LEVEL}}"
+ansi = false
+enable = true

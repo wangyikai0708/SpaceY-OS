@@ -1,0 +1,10 @@
+# 敏感备份凭据、Restic 加密口令与临时恢复目录（严禁提交至 Git）
+.env
+.env.local
+secrets/
+restic-password
+*.key
+*.pem
+*.log
+*.tmp
+restore-drill-*/
