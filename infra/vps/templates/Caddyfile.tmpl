@@ -1,0 +1,105 @@
+# SpaceY-OS VPS Caddyfile 骨架模板（自动 HTTPS + 轻量反向代理）
+# 渲染后目标路径：/etc/caddy/Caddyfile
+# 适用环境：1C2G 公网 VPS（{{VPS_PUBLIC_IP}}），配合 WireGuard（10.8.0.0/24）转发至树莓派 5
+
+{
+    email {{ACME_EMAIL}}
+    http_port {{CADDY_HTTP_PORT}}
+    https_port {{CADDY_HTTPS_PORT}}
+    admin 127.0.0.1:2019
+
+    # 控制访问日志体积，避免 1C2G 小磁盘 VPS 日志写满
+    log {
+        output file /var/log/caddy/access.log {
+            roll_size 10mb
+            roll_keep 5
+            roll_keep_for 168h
+        }
+        level INFO
+    }
+}
+
+# 公共安全响应头片段
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+}
+
+# ==============================================================================
+# 1. 多域名自建邮箱 Web 端入口（默认反代至树莓派 5 Next.js + BFF）
+#    - 阶段一 MVP 尚未上线自研 Web 端时，可将 PI5_WEB_PORT 暂设为 8080 以对接 Stalwart 管理/JMAP，
+#      或直接保持 3000 并在阶段二无痛切换。
+# ==============================================================================
+{{MAIL_WEB_DOMAIN}} {
+    import security_headers
+
+    # VPS 边缘健康检查（不依赖树莓派在线）
+    handle /_vps/health {
+        respond "ok" 200
+    }
+
+    # 限制普通 Web/附件上传单请求体积（与邮件附件上限对齐）
+    request_body {
+        max_size 35MB
+    }
+
+    reverse_proxy http://{{WG_PI5_IP}}:{{PI5_WEB_PORT}} {
+        # 支持 JMAP SSE（/jmap/eventsource）实时新邮件推送，禁止缓冲流式响应
+        flush_interval -1
+
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 30s
+            keepalive 60s
+            keepalive_idle_conns 16
+        }
+    }
+}
+
+# ==============================================================================
+# 2. 入站收信边缘缓冲入口（Cloudflare Email Worker -> VPS Edge Spooler）
+#    - 仅接收经 HMAC 签名的入站邮件推送（单封上限 25 MiB + 信封开销 -> 30MB）
+#    - 后端服务在 T3 部署于 VPS 本地 127.0.0.1:{{EDGE_SPOOLER_PORT}}
+# ==============================================================================
+{{EDGE_INGEST_DOMAIN}} {
+    import security_headers
+
+    request_body {
+        max_size 30MB
+    }
+
+    handle /healthz {
+        reverse_proxy http://127.0.0.1:{{EDGE_SPOOLER_PORT}} {
+            transport http {
+                dial_timeout 2s
+                response_header_timeout 5s
+            }
+        }
+    }
+
+    handle /ingest* {
+        reverse_proxy http://127.0.0.1:{{EDGE_SPOOLER_PORT}} {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 15s
+                keepalive 30s
+                keepalive_idle_conns 8
+            }
+        }
+    }
+
+    handle {
+        respond "Not Found" 404
+    }
+}

@@ -1,0 +1,13 @@
+# SpaceY-OS WireGuard Hub 配置模板（1C2G 公网 VPS: {{VPS_PUBLIC_IP}}）
+# 渲染后目标路径：/etc/wireguard/wg0.conf（必须设置 chmod 600）
+
+[Interface]
+Address = {{WG_VPS_IP}}/24
+ListenPort = {{WG_PORT}}
+PrivateKey = {{WG_VPS_PRIVATE_KEY}}
+MTU = {{WG_MTU}}
+
+# 树莓派 5（ARM64 家庭内网客户端）
+[Peer]
+PublicKey = {{WG_PI5_PUBLIC_KEY}}
+{{WG_PRESHARED_KEY_LINE}}AllowedIPs = {{WG_PI5_IP}}/32
