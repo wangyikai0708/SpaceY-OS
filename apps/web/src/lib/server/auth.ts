@@ -213,9 +213,14 @@ export async function loadCurrentUser(
     local_part: string;
     domain_id: string;
     domain_name: string;
+    domain_brand_name?: string;
     badge_color: string;
     display_name: string;
     status: MailboxStatus;
+    aliases?: string[] | null;
+    can_send?: boolean;
+    sending_enabled?: boolean;
+    dns_health?: 'red' | 'yellow' | 'green';
     default_signature_html: string;
     domain_signature_html: string;
   }>(
@@ -225,9 +230,14 @@ export async function loadCurrentUser(
        m.local_part,
        m.domain_id,
        d.name AS domain_name,
+       d.brand_name AS domain_brand_name,
        d.badge_color,
        m.display_name,
        m.status,
+       m.aliases,
+       b.can_send,
+       d.sending_enabled,
+       d.dns_health,
        m.default_signature_html,
        d.default_signature_html AS domain_signature_html
      FROM mailbox_bindings b
@@ -244,11 +254,16 @@ export async function loadCurrentUser(
     localPart: r.local_part,
     domainId: r.domain_id,
     domainName: r.domain_name,
+    domainBrandName: r.domain_brand_name ?? r.domain_name,
     badgeColor: r.badge_color,
     displayName: r.display_name,
     unreadCount: 0,
     status: r.status,
     defaultSignatureHtml: r.default_signature_html || r.domain_signature_html || '',
+    aliases: Array.isArray(r.aliases) ? r.aliases : [],
+    sendingEnabled: r.sending_enabled ?? true,
+    canSend: (r.can_send ?? true) && r.status === 'active',
+    dnsHealth: r.dns_health ?? 'green',
   }));
 
   return {

@@ -46,11 +46,16 @@ export interface MailboxSummary {
   localPart: string;
   domainId: string;
   domainName: string;
+  domainBrandName?: string;
   badgeColor: DomainColorPreset | string;
   displayName: string;
   unreadCount: number;
   status: MailboxStatus;
   defaultSignatureHtml: string;
+  aliases?: string[];
+  sendingEnabled?: boolean;
+  canSend?: boolean;
+  dnsHealth?: DnsHealthLevel;
 }
 
 export interface CurrentUser {
@@ -209,29 +214,49 @@ export interface MailListItem {
   hasAttachment: boolean;
   messageCount: number;
   labels: string[];
+  folder?: SystemFolder;
+}
+
+export interface MailAttachmentItem {
+  blobId: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  isDangerousExt: boolean;
+  downloadUrl: string;
+  cid?: string | null;
+}
+
+export interface MailThreadMessageSummary {
+  id: string;
+  from: { name?: string; address: string };
+  to: Array<{ name?: string; address: string }>;
+  cc: Array<{ name?: string; address: string }>;
+  subject: string;
+  preview: string;
+  receivedAt: string;
+  isUnread: boolean;
+  hasAttachment: boolean;
 }
 
 export interface MailDetail extends MailListItem {
   cc: Array<{ name?: string; address: string }>;
   replyTo?: { name?: string; address: string } | null;
   deliveredTo: string;
+  messageIdHeader?: string;
+  inReplyTo?: string | null;
   authVerification: AuthVerificationSummary;
   sanitizedHtml: string;
   plainText: string;
   blockedRemoteImageCount: number;
   senderTrustedForImages: boolean;
-  attachments: Array<{
-    blobId: string;
-    filename: string;
-    mimeType: string;
-    sizeBytes: number;
-    isDangerousExt: boolean;
-    downloadUrl: string;
-  }>;
+  attachments: MailAttachmentItem[];
+  threadMessages?: MailThreadMessageSummary[];
 }
 
 export interface SendMailPayload {
   fromMailboxId: string;
+  fromAddress?: string;
   to: string[];
   cc?: string[];
   bcc?: string[];
@@ -242,6 +267,109 @@ export interface SendMailPayload {
   draftId?: string;
   attachmentIds?: string[];
 }
+
+export interface DraftMailPayload {
+  draftId?: string;
+  fromMailboxId: string;
+  fromAddress?: string;
+  to: string[];
+  cc?: string[];
+  bcc?: string[];
+  subject: string;
+  htmlBody: string;
+  textBody: string;
+  inReplyToMessageId?: string;
+  attachmentIds?: string[];
+}
+
+export interface DraftMailResponse {
+  draftId: string;
+  mailboxId: string;
+  savedAt: string;
+}
+
+export type BatchMailAction =
+  | 'mark_read'
+  | 'mark_unread'
+  | 'star'
+  | 'unstar'
+  | 'archive'
+  | 'trash'
+  | 'spam'
+  | 'move'
+  | 'delete_forever';
+
+export interface BatchMailActionPayload {
+  ids: string[];
+  action: BatchMailAction;
+  targetFolder?: SystemFolder;
+}
+
+export interface UploadedAttachment {
+  id: string;
+  blobId: string;
+  mailboxId: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  isDangerousExt: boolean;
+  inline?: boolean;
+  downloadUrl: string;
+}
+
+export interface MailFolderCounts {
+  inbox: number;
+  unread: number;
+  starred: number;
+  sent: number;
+  drafts: number;
+  archive: number;
+  spam: number;
+  trash: number;
+}
+
+export interface MailMessagesResponseData {
+  items: MailListItem[];
+  counts: MailFolderCounts;
+  mailboxUnread: Record<string, number>;
+  mode: 'live' | 'mock';
+}
+
+export type MailSseEvent =
+  | {
+      event: 'hello';
+      data: {
+        serverTime: string;
+        connectedMailboxes: number;
+        mode: 'live' | 'mock';
+      };
+    }
+  | {
+      event: 'email.created';
+      data: {
+        message: MailListItem;
+        unreadDelta: number;
+        mailboxId: string;
+        domainId: string;
+      };
+    }
+  | {
+      event: 'email.updated';
+      data: {
+        id: string;
+        mailboxId: string;
+        isUnread?: boolean;
+        isStarred?: boolean;
+        folder?: SystemFolder;
+        deleted?: boolean;
+      };
+    }
+  | {
+      event: 'heartbeat';
+      data: {
+        ts: number;
+      };
+    };
 
 // ---------------------------------------------------------------------------
 // 2.5 Theme & Brand Appearance Config (T6 / T7 Shared)

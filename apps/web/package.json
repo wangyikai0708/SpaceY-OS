@@ -14,8 +14,17 @@
     "db:seed-admin": "tsx scripts/seed-admin.ts"
   },
   "dependencies": {
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/extension-underline": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "dompurify": "^3.5.2",
+    "jsdom": "^29.1.1",
     "lucide-react": "^0.511.0",
     "next": "^15.3.2",
     "pg": "^8.16.0",
@@ -27,6 +36,10 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/dompurify": "^3.0.5",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.15.18",
     "@types/pg": "^8.15.2",
     "@types/qrcode": "^1.5.5",

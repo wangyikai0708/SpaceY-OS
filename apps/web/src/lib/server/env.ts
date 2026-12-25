@@ -14,6 +14,12 @@ export interface ServerEnv {
   stalwartApiUrl: string;
   stalwartAdminUser: string;
   stalwartAdminPassword: string;
+  stalwartJmapMode: 'live' | 'mock';
+  stalwartJmapAuthMode: 'master_user' | 'admin_basic';
+  stalwartJmapMasterUser: string;
+  stalwartJmapMasterPassword: string;
+  mailMaxAttachmentBytes: number;
+  mailSseHeartbeatMs: number;
   edgeSpoolerAdminUrl: string;
   edgeSpoolerAdminToken: string;
   defaultMxHosts: string[];
@@ -72,6 +78,21 @@ export function getServerEnv(): ServerEnv {
     stalwartApiUrl: (process.env.STALWART_API_URL ?? 'http://127.0.0.1:8080').replace(/\/+$/, ''),
     stalwartAdminUser: process.env.STALWART_ADMIN_USER ?? 'admin',
     stalwartAdminPassword: process.env.STALWART_ADMIN_PASSWORD ?? '',
+    stalwartJmapMode:
+      process.env.STALWART_JMAP_MODE?.trim().toLowerCase() === 'mock' ? 'mock' : 'live',
+    stalwartJmapAuthMode:
+      process.env.STALWART_JMAP_AUTH_MODE?.trim().toLowerCase() === 'admin_basic'
+        ? 'admin_basic'
+        : 'master_user',
+    stalwartJmapMasterUser:
+      process.env.STALWART_JMAP_MASTER_USER?.trim() || process.env.STALWART_ADMIN_USER || 'admin',
+    stalwartJmapMasterPassword:
+      process.env.STALWART_JMAP_MASTER_PASSWORD ?? process.env.STALWART_ADMIN_PASSWORD ?? '',
+    mailMaxAttachmentBytes: parsePositiveInt(
+      process.env.MAIL_MAX_ATTACHMENT_BYTES,
+      25 * 1024 * 1024,
+    ),
+    mailSseHeartbeatMs: parsePositiveInt(process.env.MAIL_SSE_HEARTBEAT_MS, 25_000),
     edgeSpoolerAdminUrl: (
       process.env.EDGE_SPOOLER_ADMIN_URL ?? 'http://10.8.0.1:8086'
     ).replace(/\/+$/, ''),
