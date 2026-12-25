@@ -99,6 +99,7 @@ PI5_CERT_DIR="${PI5_CERT_DIR:-/mnt/spacey-ssd/stalwart/etc/certs}"
 PI5_CERT_FILE="${PI5_CERT_FILE:-${PI5_CERT_DIR}/${MAIL_TLS_DOMAIN}.crt}"
 PI5_KEY_FILE="${PI5_KEY_FILE:-${PI5_CERT_DIR}/${MAIL_TLS_DOMAIN}.key}"
 PI5_STALWART_CONTAINER="${PI5_STALWART_CONTAINER:-spacey-stalwart}"
+CHECK_CONNECT_HOST="${CHECK_CONNECT_HOST:-${MAIL_TLS_DOMAIN}}"
 CERT_WARN_DAYS="${CERT_WARN_DAYS:-21}"
 CERT_CRIT_DAYS="${CERT_CRIT_DAYS:-10}"
 ALERT_WEBHOOK_URL="${ALERT_WEBHOOK_URL:-}"
@@ -138,14 +139,15 @@ cert_remaining_days() {
 
 check_live_port() {
   local port="$1"
+  local connect_host="${CHECK_CONNECT_HOST:-${MAIL_TLS_DOMAIN}}"
   local extra_args=()
   if [[ "$port" == "587" ]]; then
     extra_args=(-starttls smtp)
   fi
 
   local cert_pem
-  if ! cert_pem="$(echo | openssl s_client -servername "$MAIL_TLS_DOMAIN" -connect "${MAIL_TLS_DOMAIN}:${port}" "${extra_args[@]}" 2>/dev/null | openssl x509 2>/dev/null)"; then
-    log_error "无法获取 ${MAIL_TLS_DOMAIN}:${port} 的 TLS 证书"
+  if ! cert_pem="$(echo | openssl s_client -servername "$MAIL_TLS_DOMAIN" -connect "${connect_host}:${port}" "${extra_args[@]}" 2>/dev/null | openssl x509 2>/dev/null)"; then
+    log_error "无法获取 ${MAIL_TLS_DOMAIN}:${port}（connect=${connect_host}）的 TLS 证书"
     return 1
   fi
 
@@ -155,7 +157,7 @@ check_live_port() {
   fp="$(printf '%s\n' "$cert_pem" | openssl x509 -noout -fingerprint -sha256 | sed 's/^.*=//')"
   days="$(cert_remaining_days "$not_after")"
 
-  log_info "线上端点 ${MAIL_TLS_DOMAIN}:${port} | Subject: ${subject} | 到期: ${not_after} (剩余 ${days} 天) | SHA256: ${fp}"
+  log_info "线上端点 ${MAIL_TLS_DOMAIN}:${port} (via ${connect_host}) | Subject: ${subject} | 到期: ${not_after} (剩余 ${days} 天) | SHA256: ${fp}"
 
   if [[ "$days" -le "$CERT_CRIT_DAYS" ]]; then
     send_alert "CRITICAL" "${MAIL_TLS_DOMAIN}:${port} 证书仅剩 ${days} 天（到期 ${not_after}）"
