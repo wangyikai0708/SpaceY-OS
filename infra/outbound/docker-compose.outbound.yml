@@ -17,7 +17,5 @@
 services:
   stalwart:
     env_file:
-      - ../outbound/.env
-    environment:
-      OUTBOUND_RELAY_SECRET: ${OUTBOUND_RELAY_SECRET:?OUTBOUND_RELAY_SECRET must be set in infra/outbound/.env}
-      OUTBOUND_MARKETING_RELAY_SECRET: ${OUTBOUND_MARKETING_RELAY_SECRET:-}
+      - path: ../outbound/.env
+        required: true
