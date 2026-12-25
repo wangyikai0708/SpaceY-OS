@@ -176,6 +176,145 @@ describe('Stalwart JMAP HTTP Client & Protocol Helpers', () => {
       `Basic ${Buffer.from('hi@branda.com*admin:secret-master-password').toString('base64')}`,
     );
   });
+
+  it('resolves target mailbox accountId via Principal/get and rebases session URLs in admin_basic mode', async () => {
+    const seenUrls: string[] = [];
+    const seenAccountIds: string[] = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      seenUrls.push(url);
+
+      if (url.endsWith('/.well-known/jmap')) {
+        return new Response(
+          JSON.stringify({
+            username: 'Fallback Administrator',
+            apiUrl: 'http://mail.skotor.com:8080/jmap/',
+            uploadUrl: 'http://mail.skotor.com:8080/jmap/upload/{accountId}/',
+            downloadUrl: 'http://mail.skotor.com:8080/jmap/download/{accountId}/{blobId}/{name}?accept={type}',
+            eventSourceUrl: 'http://mail.skotor.com:8080/jmap/eventsource/?types={types}&closeafter={closeafter}&ping={ping}',
+            primaryAccounts: { 'urn:ietf:params:jmap:mail': 'd333333' },
+            capabilities: {},
+          }),
+          { status: 200 },
+        );
+      }
+
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        methodCalls: Array<[string, Record<string, unknown>, string]>;
+      };
+      const firstMethod = body.methodCalls[0]?.[0];
+      const firstArgs = body.methodCalls[0]?.[1] ?? {};
+      seenAccountIds.push(String(firstArgs.accountId ?? ''));
+
+      if (firstMethod === 'Principal/get') {
+        return new Response(
+          JSON.stringify({
+            methodResponses: [
+              [
+                'Principal/get',
+                {
+                  list: [
+                    { id: 'f', name: 'roki@skotor.com', email: 'roki@skotor.com' },
+                  ],
+                },
+                'p0',
+              ],
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (firstMethod === 'Mailbox/get') {
+        return new Response(
+          JSON.stringify({
+            methodResponses: [
+              [
+                'Mailbox/get',
+                {
+                  list: [
+                    { id: 'a', name: 'Inbox', role: 'inbox', totalEmails: 5, unreadEmails: 2 },
+                  ],
+                },
+                'm0',
+              ],
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (firstMethod === 'Email/query') {
+        return new Response(
+          JSON.stringify({
+            methodResponses: [
+              ['Email/query', { ids: ['E1'], total: 1 }, 'q0'],
+              [
+                'Email/get',
+                {
+                  list: [
+                    {
+                      id: 'E1',
+                      threadId: 'T1',
+                      mailboxIds: { a: true },
+                      keywords: {},
+                      from: [{ name: 'Shopify', email: 'email@shopify.com' }],
+                      to: [{ email: 'yikai@skotor.com' }],
+                      subject: 'Order',
+                      preview: 'Hello',
+                      receivedAt: '2026-12-25T06:42:05Z',
+                      hasAttachment: false,
+                    },
+                  ],
+                },
+                'g0',
+              ],
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ methodResponses: [] }), { status: 200 });
+    };
+
+    const client = new StalwartJmapClient({
+      baseUrl: 'http://stalwart:8080',
+      authMode: 'admin_basic',
+      masterUser: 'admin',
+      masterPassword: 'admin-password',
+      adminUser: 'admin',
+      adminPassword: 'admin-password',
+      fetchFn: mockFetch,
+    });
+
+    const ctx: AuthorizedMailboxContext = {
+      mailboxId: 'mbx-roki',
+      address: 'roki@skotor.com',
+      localPart: 'roki',
+      displayName: 'Roki',
+      aliases: ['yikai@skotor.com'],
+      status: 'active',
+      canSend: true,
+      domainId: 'dom-skotor',
+      domainName: 'skotor.com',
+      domainBrandName: 'Skotor',
+      domainBadgeColor: 'violet',
+      sendingEnabled: true,
+      dnsHealth: 'yellow',
+      defaultSignatureHtml: '',
+      stalwartPrincipalName: 'roki@skotor.com',
+    };
+
+    const res = await client.listMessages(ctx, { folder: 'inbox', limit: 10 });
+    expect(res.total).toBe(1);
+    expect(res.items[0]?.id).toBe('mbx-roki:E1');
+    // All requests must stay rebased on internal Docker baseUrl, never leaking mail.skotor.com:8080
+    expect(seenUrls.every((u) => u.startsWith('http://stalwart:8080/'))).toBe(true);
+    // Principal/get uses fallback-admin accountId, then Mailbox/get & Email/query use resolved 'f'
+    expect(seenAccountIds).toEqual(['d333333', 'f', 'f']);
+  });
 });
 
 describe('BFF Mail Service: Multi-account Aggregation, Authorization, Send Guard & SSE', () => {

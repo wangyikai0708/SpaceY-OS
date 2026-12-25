@@ -33,6 +33,7 @@ import {
 const JMAP_CORE = 'urn:ietf:params:jmap:core';
 const JMAP_MAIL = 'urn:ietf:params:jmap:mail';
 const JMAP_SUBMISSION = 'urn:ietf:params:jmap:submission';
+const JMAP_PRINCIPALS = 'urn:ietf:params:jmap:principals';
 
 export interface StalwartJmapClientConfig {
   baseUrl: string;
@@ -183,9 +184,84 @@ export class StalwartJmapClient implements MailProvider {
   }
 
   private resolveAbsoluteUrl(urlOrPath: string): string {
-    if (/^https?:\/\//i.test(urlOrPath)) return urlOrPath;
+    if (/^https?:\/\//i.test(urlOrPath)) {
+      try {
+        const parsed = new URL(urlOrPath);
+        return `${this.baseUrl}${parsed.pathname}${parsed.search}`;
+      } catch {
+        return urlOrPath;
+      }
+    }
     if (urlOrPath.startsWith('/')) return `${this.baseUrl}${urlOrPath}`;
     return `${this.baseUrl}/${urlOrPath}`;
+  }
+
+  private async resolvePrincipalAccountId(
+    session: JmapSession,
+    adminAccountId: string,
+    principal: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const target = principal.trim().toLowerCase();
+
+    if (session.accounts) {
+      for (const [id, acc] of Object.entries(session.accounts)) {
+        if (acc?.name?.trim().toLowerCase() === target) {
+          return id;
+        }
+      }
+    }
+
+    const apiUrl = this.resolveAbsoluteUrl(session.apiUrl);
+    const resp = await this.fetchFn(apiUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: this.buildAuthHeader(principal),
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        using: [JMAP_CORE, JMAP_PRINCIPALS],
+        methodCalls: [['Principal/get', { accountId: adminAccountId, ids: null }, 'p0']],
+      }),
+      signal,
+    });
+
+    if (!resp.ok) {
+      throw new AppError(
+        502,
+        'UPSTREAM_STALWART_ERROR',
+        `查询 Stalwart JMAP 账号映射失败（HTTP ${resp.status}）`,
+      );
+    }
+
+    const payload = (await resp.json()) as { methodResponses?: JmapInvocation[] };
+    const responses = payload.methodResponses ?? [];
+    const principalRes = responses.find((r) => r[2] === 'p0');
+    if (!principalRes || principalRes[0] === 'error') {
+      throw new AppError(
+        502,
+        'UPSTREAM_STALWART_ERROR',
+        `Stalwart JMAP Principal/get 失败：${String(principalRes?.[1]?.description ?? 'unknown')}`,
+      );
+    }
+
+    const list =
+      (principalRes[1]?.list as
+        | Array<{ id?: string; name?: string | null; email?: string | null }>
+        | undefined) ?? [];
+    const matched = list.find(
+      (item) =>
+        item.name?.trim().toLowerCase() === target || item.email?.trim().toLowerCase() === target,
+    );
+    if (!matched?.id) {
+      throw new AppError(
+        404,
+        'NOT_FOUND',
+        `Stalwart JMAP 中未找到目标邮箱账号：${principal}`,
+      );
+    }
+    return matched.id;
   }
 
   async getSession(principal: string): Promise<{ session: JmapSession; accountId: string }> {
@@ -215,12 +291,17 @@ export class StalwartJmapClient implements MailProvider {
       }
 
       const session = (await resp.json()) as JmapSession;
-      const accountId =
+      const primaryAccountId =
         session.primaryAccounts?.[JMAP_MAIL] ??
         Object.values(session.primaryAccounts ?? {})[0];
-      if (!accountId || !session.apiUrl) {
+      if (!primaryAccountId || !session.apiUrl) {
         throw new AppError(502, 'UPSTREAM_STALWART_ERROR', 'Stalwart JMAP 会话响应缺少 primaryAccount');
       }
+
+      const accountId =
+        this.authMode === 'admin_basic'
+          ? await this.resolvePrincipalAccountId(session, primaryAccountId, principal, controller.signal)
+          : primaryAccountId;
 
       this.sessionCache.set(principal, {
         session,

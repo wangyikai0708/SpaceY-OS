@@ -41,6 +41,7 @@ export interface JmapSession {
   uploadUrl: string;
   eventSourceUrl: string;
   primaryAccounts: Record<string, string>;
+  accounts?: Record<string, { name?: string }>;
   capabilities: Record<string, unknown>;
   state?: string;
 }

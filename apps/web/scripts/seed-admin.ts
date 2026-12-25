@@ -82,8 +82,8 @@ async function seedAdmin(): Promise<void> {
 
     await pool.query(
       `INSERT INTO audit_logs (actor_user_id, actor_email, action, target_type, target_id, summary)
-       VALUES ($1, $2, 'admin.bootstrap', 'workspace_user', $1::text, $3)`,
-      [res.rows[0]!.id, email, `初始化首个系统管理员账号 ${email}`],
+       VALUES ($1::uuid, $2, 'admin.bootstrap', 'workspace_user', $3, $4)`,
+      [res.rows[0]!.id, email, String(res.rows[0]!.id), `初始化首个系统管理员账号 ${email}`],
     );
 
     console.log(
