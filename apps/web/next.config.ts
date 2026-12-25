@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   serverExternalPackages: ['pg', 'jsdom'],
+  outputFileTracingIncludes: {
+    '/**': ['./node_modules/lru-cache/**/*'],
+  },
   headers: async () => [
     {
       source: '/(.*)',
