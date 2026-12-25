@@ -1,0 +1,182 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* SpaceY-OS Monochrome Noir Design System Tokens (docs/design/design-system-tokens.md) */
+:root {
+  /* Outer Canvas & Frosted Floating Panels */
+  --canvas: 216 14% 89%;              /* #DFE3E8 */
+  --surface-panel-top: 220 20% 97%;   /* #F6F7F9 */
+  --surface-panel-bot: 220 14% 94%;   /* #ECEEF2 */
+  --background: 0 0% 100%;            /* #FFFFFF */
+  --surface-subtle: 220 16% 96%;      /* #F3F4F6 */
+  --surface-elevated: 0 0% 100%;
+
+  /* Typography & Icons */
+  --foreground: 220 10% 9%;           /* #141517 */
+  --muted: 220 14% 93%;               /* #EAECEF */
+  --muted-foreground: 220 9% 46%;     /* #6D737E */
+
+  /* Borders & Tree Guides */
+  --border: 220 13% 88%;              /* #DDE0E6 */
+  --border-highlight: 0 0% 100%;
+  --border-strong: 220 12% 80%;
+  --tree-line: 220 12% 82%;           /* #CBD0D8 */
+  --ring: 220 10% 9%;
+
+  /* Primary Active Pill (Monochrome Noir) */
+  --primary: 220 10% 9%;              /* #141517 */
+  --primary-foreground: 0 0% 100%;    /* #FFFFFF */
+
+  /* Restrained Semantic Status Colors (DNS / Verification / Alerts) */
+  --status-success-bg: 145 45% 94%;
+  --status-success-fg: 152 62% 24%;
+  --status-warning-bg: 42 82% 93%;
+  --status-warning-fg: 32 82% 29%;
+  --status-danger-bg: 0 76% 95%;
+  --status-danger-fg: 0 68% 40%;
+
+  /* Soft Rounded / Pill Hierarchy */
+  --radius-panel: 1.5rem;             /* 24px */
+  --radius-card: 1.125rem;            /* 18px */
+  --radius-control: 0.875rem;         /* 14px */
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-panel: 0 12px 32px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --shadow-card: 0 3px 10px rgba(15, 23, 42, 0.05);
+  --shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.16);
+
+  /* Layout & Density */
+  --mail-row-py: 0.75rem;
+  --mail-list-width: 23.5rem;
+
+  /* Font Stacks */
+  --font-jakarta: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --canvas: 220 14% 5%;               /* #0B0C0E */
+  --surface-panel-top: 220 12% 10%;   /* #16181D */
+  --surface-panel-bot: 220 12% 8%;    /* #121418 */
+  --background: 220 12% 13%;          /* #1E2128 */
+  --surface-subtle: 220 12% 11%;
+  --surface-elevated: 220 12% 14%;
+  --foreground: 220 14% 96%;          /* #F3F4F6 */
+  --muted: 220 11% 16%;
+  --muted-foreground: 220 9% 60%;     /* #8E95A2 */
+  --border: 220 10% 19%;
+  --border-highlight: 220 10% 24%;
+  --border-strong: 220 10% 28%;
+  --tree-line: 220 10% 26%;
+  --ring: 0 0% 96%;
+
+  /* Dark mode inverted crisp white pill */
+  --primary: 0 0% 96%;                /* #F5F5F7 */
+  --primary-foreground: 220 10% 9%;   /* #141517 */
+
+  --status-success-bg: 152 38% 15%;
+  --status-success-fg: 145 64% 68%;
+  --status-warning-bg: 38 45% 16%;
+  --status-warning-fg: 44 88% 68%;
+  --status-danger-bg: 0 46% 17%;
+  --status-danger-fg: 0 80% 74%;
+
+  --shadow-panel: 0 14px 34px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 3px 12px rgba(0, 0, 0, 0.28);
+  --shadow-modal: 0 24px 54px rgba(0, 0, 0, 0.6);
+}
+
+/* Optional Accent Presets */
+[data-accent="monochrome"] {
+  --primary: 220 10% 9%;
+  --primary-foreground: 0 0% 100%;
+}
+[data-theme="dark"][data-accent="monochrome"] {
+  --primary: 0 0% 96%;
+  --primary-foreground: 220 10% 9%;
+}
+[data-accent="indigo"] {
+  --primary: 239 84% 60%;
+  --primary-foreground: 0 0% 100%;
+}
+[data-accent="emerald"] {
+  --primary: 160 84% 34%;
+  --primary-foreground: 0 0% 100%;
+}
+[data-accent="amber"] {
+  --primary: 28 92% 48%;
+  --primary-foreground: 0 0% 100%;
+}
+
+/* Layout Density */
+[data-density="compact"] {
+  --mail-row-py: 0.45rem;
+}
+[data-density="comfortable"] {
+  --mail-row-py: 0.75rem;
+}
+[data-density="spacious"] {
+  --mail-row-py: 1.05rem;
+}
+
+/* Radius Presets */
+[data-radius="soft_pill"] {
+  --radius-panel: 1.5rem;
+  --radius-card: 1.125rem;
+  --radius-control: 0.875rem;
+}
+[data-radius="balanced"] {
+  --radius-panel: 1rem;
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+[data-radius="sharp"] {
+  --radius-panel: 0.5rem;
+  --radius-card: 0.375rem;
+  --radius-control: 0.25rem;
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background-color: hsl(var(--canvas));
+    color: hsl(var(--foreground));
+    font-family: var(--font-jakarta), "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+@layer components {
+  .frosted-panel {
+    background: linear-gradient(
+      180deg,
+      hsl(var(--surface-panel-top)) 0%,
+      hsl(var(--surface-panel-bot)) 100%
+    );
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .surface-card {
+    background-color: hsl(var(--background));
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  .tabular-nums-strict {
+    font-variant-numeric: tabular-nums;
+  }
+}

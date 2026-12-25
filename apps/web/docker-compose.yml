@@ -1,0 +1,34 @@
+# SpaceY-OS Web + BFF Compose（独立于 infra/stalwart/docker-compose.yml，避免冲突）
+# 树莓派 5 上直接复用 T2 创建的 Docker 内部网络 spacey_mail_net（访问 stalwart:8080 与 postgres:5432），
+# 并通过主机 WireGuard 路由访问 VPS Edge Spooler（10.8.0.1:8086）。
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: spacey-web
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    ports:
+      # 仅绑定本机回环与 WireGuard 内网，由 VPS Caddy 经 WireGuard 反代对外提供 HTTPS
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+      - "${WG_PI5_IP:-10.8.0.2}:${WEB_PORT:-3000}:3000"
+    networks:
+      - spacey_mail_net
+    mem_limit: ${WEB_MEM_LIMIT:-512m}
+    memswap_limit: ${WEB_MEM_LIMIT:-512m}
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+networks:
+  spacey_mail_net:
+    external: true
+    name: spacey_mail_net
