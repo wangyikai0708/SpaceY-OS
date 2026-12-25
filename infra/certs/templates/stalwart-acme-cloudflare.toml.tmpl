@@ -1,0 +1,24 @@
+# ==============================================================================
+# 备选方案 B：Stalwart v0.15 原生 ACME DNS-01（Cloudflare）自动续签模板
+# 适用场景：
+#   如果不希望从 VPS Caddy 同步证书，或者未来需要给多个 mail.<domain> 自动签发证书，
+#   可在树莓派 Stalwart 中直接启用原生 ACME DNS-01（无需暴露公网 80 端口）。
+#
+# 前置条件：
+#   1. 在 Cloudflare 申请最小权限 API Token（仅授予目标 Zone 的 DNS: Edit + Zone: Read）。
+#   2. 通过环境变量 CF_DNS_API_TOKEN 注入 spacey-stalwart 容器（chmod 600 .env），
+#      严禁将真实 Token 明文写入 config.toml。
+# ==============================================================================
+
+[acme."letsencrypt"]
+directory = "https://acme-v02.api.letsencrypt.org/directory"
+challenge = "dns-01"
+contact = ["mailto:postmaster@skotor.com"]
+domains = ["mail.skotor.com"]
+cache = "/opt/stalwart/etc/acme"
+renew-before = "30d"
+provider = "cloudflare"
+secret = "%{env:CF_DNS_API_TOKEN}%"
+timeout = "120s"
+polling-interval = "10s"
+propagation-delay = "20s"

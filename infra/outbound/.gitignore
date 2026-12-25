@@ -1,0 +1,7 @@
+# 禁止提交任何真实中继凭据、渲染产物与本地日志
+.env
+.env.local
+secrets/
+*.rendered.toml
+*.bak
+*.log

@@ -1,0 +1,11 @@
+[Unit]
+Description=SpaceY-OS Weekly Mail TLS Certificate Sync & Expiry Check Timer
+
+[Timer]
+# 每周一与周四凌晨 04:15 自动巡检并同步 Caddy 已续签的新证书
+OnCalendar=Mon,Thu *-*-* 04:15:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

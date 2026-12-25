@@ -1,0 +1,11 @@
+[Unit]
+Description=SpaceY-OS Mail TLS Certificate Sync (VPS Caddy -> Pi5 Stalwart over WireGuard)
+After=network-online.target wg-quick@wg0.service caddy.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash /opt/spacey-os/infra/certs/scripts/sync-mail-cert.sh --env-file /etc/spacey/cert-sync.env --sync
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=spacey-cert-sync

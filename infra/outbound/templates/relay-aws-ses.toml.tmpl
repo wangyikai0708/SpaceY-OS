@@ -1,0 +1,45 @@
+# BEGIN SPACEY OUTBOUND RELAY (profile=aws_ses_daily)
+# ==============================================================================
+# Stalwart v0.15 出站中继配置片段 —— 正式多域名运营版（AWS SES SMTP）
+# 生成工具：infra/outbound/scripts/render-outbound-config.sh
+#
+# 路由策略：
+#   1. 站内多域名互发（rcpt_domain 为本机托管域名）走 'local' 本地直投，
+#      不消耗 AWS SES 额度，延迟最低。
+#   2. 预留营销通道隔离结构：当发件域名命中营销子域（如 news.skotor.com）且开启
+#      ENABLE_MARKETING_ROUTE=true 时，可隔离路由至 'relay-marketing'；
+#      日常通信统一走 'relay-daily'（主通道）。
+#   3. AWS SES Configuration Set 绑定建议：
+#      - 推荐在 AWS SES 控制台将每个主域名 Identity 的 Default Configuration Set
+#        设为 "{{AWS_SES_CONFIG_SET_DAILY}}"，营销子域设为 "{{AWS_SES_CONFIG_SET_MARKETING}}"，
+#        无需依赖客户端注入自定义头，管理更集中、抗误配更强。
+#      - 若需按信件动态覆盖，可在 Stalwart 出站 Sieve 脚本中调用：
+#        addheader "X-SES-CONFIGURATION-SET" "{{AWS_SES_CONFIG_SET_DAILY}}";
+#   4. 凭据通过环境变量 OUTBOUND_RELAY_SECRET 注入，严禁明文写入本文件。
+# ==============================================================================
+
+[queue.outbound]
+next-hop = [
+  { if = "is_local_domain('', rcpt_domain)", then = "'local'" },
+{{MARKETING_NEXT_HOP_RULE}}  { else = "'relay-daily'" },
+]
+# 强制出站 TLS 校验，保护 AWS SES SMTP 凭据与邮件内容
+tls.starttls = "require"
+tls.dane = "optional"
+
+# 日常通信主通道（绑定 AWS SES Configuration Set: {{AWS_SES_CONFIG_SET_DAILY}}）
+[queue.route."relay-daily"]
+type = "relay"
+address = "{{AWS_SES_SMTP_HOST}}"
+port = {{OUTBOUND_PORT}}
+protocol = "smtp"
+tls.implicit = {{OUTBOUND_TLS_IMPLICIT}}
+tls.allow-invalid-certs = false
+auth.username = "{{AWS_SES_SMTP_USER}}"
+auth.secret = "%{env:OUTBOUND_RELAY_SECRET}%"
+max-connections = 8
+timeout.connect = "15s"
+timeout.greeting = "15s"
+timeout.data = "60s"
+
+{{MARKETING_ROUTE_BLOCK}}# END SPACEY OUTBOUND RELAY

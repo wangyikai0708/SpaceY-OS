@@ -1,0 +1,37 @@
+# BEGIN SPACEY OUTBOUND RELAY (profile=resend_mvp)
+# ==============================================================================
+# Stalwart v0.15 出站中继配置片段 —— MVP 快速启动版（Resend SMTP）
+# 生成工具：infra/outbound/scripts/render-outbound-config.sh
+#
+# 路由策略：
+#   1. 站内多域名互发（rcpt_domain 为本机 Stalwart 托管域名）走 'local' 本地直投，
+#      毫秒级送达，且完全不消耗 Resend 月度额度。
+#   2. 所有外域邮件经 Resend Smart Host（TCP 587 STARTTLS 或 465 SMTPS）发出，
+#      绕过 1C2G VPS / 家庭宽带 TCP 25 出站封锁。
+#   3. 凭据通过环境变量 OUTBOUND_RELAY_SECRET 注入，严禁将 API Key 明文写入本文件。
+# ==============================================================================
+
+[queue.outbound]
+next-hop = [
+  { if = "is_local_domain('', rcpt_domain)", then = "'local'" },
+  { else = "'relay-daily'" },
+]
+# 强制出站 TLS 校验，防止中间人降级攻击
+tls.starttls = "require"
+tls.dane = "optional"
+
+[queue.route."relay-daily"]
+type = "relay"
+address = "{{RESEND_SMTP_HOST}}"
+port = {{OUTBOUND_PORT}}
+protocol = "smtp"
+tls.implicit = {{OUTBOUND_TLS_IMPLICIT}}
+tls.allow-invalid-certs = false
+auth.username = "{{RESEND_SMTP_USER}}"
+auth.secret = "%{env:OUTBOUND_RELAY_SECRET}%"
+# 连接池与超时控制：树莓派家庭宽带偶发抖动时避免堆积半开连接
+max-connections = 5
+timeout.connect = "15s"
+timeout.greeting = "15s"
+timeout.data = "60s"
+# END SPACEY OUTBOUND RELAY
