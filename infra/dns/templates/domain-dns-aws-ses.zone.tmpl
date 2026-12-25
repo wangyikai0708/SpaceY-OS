@@ -1,0 +1,33 @@
+; ==============================================================================
+; SpaceY-OS 多域名接入标准 DNS 模板 —— 正式运营版（Cloudflare Email Routing + AWS SES）
+; 使用说明：
+;   1. 将 {{DOMAIN}} 替换为你的自有域名（如 brand2.com）
+;   2. 将 {{AWS_REGION}} 替换为 AWS SES 区域（如 us-east-1）
+;   3. 将 {{DKIM_TOKEN_1..3}} 替换为 AWS SES 控制台为该域名生成的 3 个 Easy DKIM Token
+;   4. 在 Cloudflare 中以下全部邮件相关记录务必保持「灰云（DNS Only / Proxied=false）」
+; ==============================================================================
+
+; 1. 入站收信 MX（由 Cloudflare Email Routing 自动下发，实际优先级以控制台为准）
+{{DOMAIN}}.                     300   IN  MX     38 route1.mx.cloudflare.net.
+{{DOMAIN}}.                     300   IN  MX     69 route2.mx.cloudflare.net.
+{{DOMAIN}}.                     300   IN  MX     58 route3.mx.cloudflare.net.
+
+; 2. 根域名 SPF（同一域名下严格只能存在 1 条 v=spf1 记录；若过渡期仍保留 Hostinger，可临时追加 include:_spf.mail.hostinger.com）
+{{DOMAIN}}.                     3600  IN  TXT    "v=spf1 include:_spf.mx.cloudflare.net include:amazonses.com ~all"
+
+; 3. AWS SES Easy DKIM（3 条 CNAME，由 SES 自动轮换 2048-bit RSA 密钥，务必灰云 DNS Only）
+{{DKIM_TOKEN_1}}._domainkey.{{DOMAIN}}.  300  IN  CNAME  {{DKIM_TOKEN_1}}.dkim.amazonses.com.
+{{DKIM_TOKEN_2}}._domainkey.{{DOMAIN}}.  300  IN  CNAME  {{DKIM_TOKEN_2}}.dkim.amazonses.com.
+{{DKIM_TOKEN_3}}._domainkey.{{DOMAIN}}.  300  IN  CNAME  {{DKIM_TOKEN_3}}.dkim.amazonses.com.
+
+; 4. DMARC（分阶段推进：观察期 7-14 天用 p=none -> 过渡期 p=quarantine; pct=25/100 -> 最终 p=reject）
+; 阶段 1（观察期）：
+_dmarc.{{DOMAIN}}.              3600  IN  TXT    "v=DMARC1; p=none; rua=mailto:dmarc@{{DOMAIN}}; fo=1"
+; 阶段 2（隔离期，确认报告 100% 对齐后替换上面一行）：
+; _dmarc.{{DOMAIN}}.            3600  IN  TXT    "v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@{{DOMAIN}}; adkim=r; aspf=r"
+; 阶段 3（严格拒绝期，长期稳定后替换）：
+; _dmarc.{{DOMAIN}}.            3600  IN  TXT    "v=DMARC1; p=reject; pct=100; rua=mailto:dmarc@{{DOMAIN}}; adkim=r; aspf=r"
+
+; 5. Custom MAIL FROM（强烈推荐：隐藏 amazonses.com 默认 Return-Path，提升 DMARC SPF 对齐与品牌信任度）
+bounce.{{DOMAIN}}.              300   IN  MX     10 feedback-smtp.{{AWS_REGION}}.amazonses.com.
+bounce.{{DOMAIN}}.              300   IN  TXT    "v=spf1 include:amazonses.com ~all"

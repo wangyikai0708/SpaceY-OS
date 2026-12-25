@@ -1,0 +1,23 @@
+# ==============================================================================
+# SpaceY-OS Stalwart 出站中继密钥注入叠加编排（T4 / EMAIL-5）
+# 用途：
+#   以环境变量方式将 OUTBOUND_RELAY_SECRET 注入树莓派 spacey-stalwart 容器，
+#   使 config.toml 中仅保留 "%{env:OUTBOUND_RELAY_SECRET}%" 占位符，避免明文落盘。
+#
+# 使用方式（在树莓派 /opt/spacey-os/infra/stalwart 目录下执行）：
+#   1. 确保 ../outbound/.env 已配置且权限为 600（chmod 600 ../outbound/.env）
+#   2. 叠加启动（不覆盖原有 docker-compose.yml）：
+#      docker compose \
+#        -f docker-compose.yml \
+#        -f ../outbound/docker-compose.outbound.yml \
+#        up -d stalwart
+#   3. 如同时启用了客户端端口 993/465/587，继续叠加 docker-compose.mail-clients.yml 即可。
+# ==============================================================================
+
+services:
+  stalwart:
+    env_file:
+      - ../outbound/.env
+    environment:
+      OUTBOUND_RELAY_SECRET: ${OUTBOUND_RELAY_SECRET:?OUTBOUND_RELAY_SECRET must be set in infra/outbound/.env}
+      OUTBOUND_MARKETING_RELAY_SECRET: ${OUTBOUND_MARKETING_RELAY_SECRET:-}

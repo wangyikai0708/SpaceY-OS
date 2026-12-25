@@ -1,0 +1,19 @@
+{
+  "name": "@spacey-os/dns-inspector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SpaceY-OS 多域名邮箱 DNS 自动化巡检 CLI 与 BFF 复用核心库（零外部依赖，兼容 ARM64 / Node 18+）",
+  "type": "module",
+  "main": "./lib/dns-inspector.mjs",
+  "types": "./lib/dns-inspector.d.ts",
+  "bin": {
+    "spacey-dns-check": "./dns-check.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check:example": "node ./dns-check.mjs --help"
+  }
+}

@@ -1,0 +1,27 @@
+; ==============================================================================
+; SpaceY-OS 多域名接入标准 DNS 模板 —— MVP 过渡版（Cloudflare Email Routing + Resend SMTP）
+; 使用说明：
+;   1. 将 {{DOMAIN}} 替换为你的自有域名（如 skotor.com）
+;   2. 将 {{RESEND_REGION}} 替换为 Resend 控制台所选区域（默认 us-east-1）
+;   3. 将 {{RESEND_DKIM_PUBLIC_KEY}} 替换为 Resend 控制台生成的 resend._domainkey TXT 记录值
+;   4. 在 Cloudflare 中以下全部记录务必保持「灰云（DNS Only / Proxied=false）」
+; ==============================================================================
+
+; 1. 入站收信 MX（由 Cloudflare Email Routing 托管）
+{{DOMAIN}}.                     300   IN  MX     38 route1.mx.cloudflare.net.
+{{DOMAIN}}.                     300   IN  MX     69 route2.mx.cloudflare.net.
+{{DOMAIN}}.                     300   IN  MX     58 route3.mx.cloudflare.net.
+
+; 2. 根域名 SPF（与 Cloudflare 及未来 AWS SES 兼容；严禁出现多条 v=spf1 记录）
+;    注：若 skotor.com 尚未停用 Hostinger 过渡外发，可先保留 include:_spf.mail.hostinger.com
+{{DOMAIN}}.                     3600  IN  TXT    "v=spf1 include:_spf.mx.cloudflare.net include:amazonses.com ~all"
+
+; 3. Resend DKIM 公钥记录（TXT，以 Resend 控制台生成为准）
+resend._domainkey.{{DOMAIN}}.   300   IN  TXT    "p={{RESEND_DKIM_PUBLIC_KEY}}"
+
+; 4. Resend 专用发信/退信子域（Resend 底层基于 AWS SES，默认使用 send.<domain> 承载 MAIL FROM）
+send.{{DOMAIN}}.                300   IN  MX     10 feedback-smtp.{{RESEND_REGION}}.amazonses.com.
+send.{{DOMAIN}}.                300   IN  TXT    "v=spf1 include:amazonses.com ~all"
+
+; 5. DMARC（先以 p=none 观察 7-14 天，再逐步收紧至 p=quarantine -> p=reject）
+_dmarc.{{DOMAIN}}.              3600  IN  TXT    "v=DMARC1; p=none; rua=mailto:dmarc@{{DOMAIN}}; fo=1"
