@@ -382,6 +382,24 @@ describe('BFF Mail Service: Multi-account Aggregation, Authorization, Send Guard
         stalwart_principal_name: 'support@brandb.com',
       },
       {
+        mailbox_id: 'mbx-yellow-off',
+        address: 'ops@brandc.com',
+        local_part: 'ops',
+        display_name: 'Brand C Ops',
+        aliases: [],
+        status: 'active',
+        can_send: true,
+        domain_id: 'dom-c',
+        domain_name: 'brandc.com',
+        domain_brand_name: 'Brand C',
+        badge_color: 'amber',
+        sending_enabled: false, // DNS yellow, manually switched off
+        dns_health: 'yellow',
+        default_signature_html: '',
+        domain_signature_html: '',
+        stalwart_principal_name: 'ops@brandc.com',
+      },
+      {
         mailbox_id: 'mbx-arch',
         address: 'old@branda.com',
         local_part: 'old',
@@ -498,7 +516,7 @@ describe('BFF Mail Service: Multi-account Aggregation, Authorization, Send Guard
       ),
     ).rejects.toThrow('已拦截越权发信');
 
-    // 3. Domain with sendingEnabled=false (DNS red) -> 403 DOMAIN_DNS_NOT_READY
+    // 3. Domain with sendingEnabled=false (DNS red) -> 403 DOMAIN_DNS_NOT_READY (DNS required items)
     await expect(
       sendMailMessage(
         userId,
@@ -515,7 +533,26 @@ describe('BFF Mail Service: Multi-account Aggregation, Authorization, Send Guard
         },
         h,
       ),
-    ).rejects.toThrow('尚未通过 DNS 绿灯巡检');
+    ).rejects.toThrow('尚未通过 DNS 必需项');
+
+    // 3b. Domain with dnsHealth=yellow and sendingEnabled=false -> distinguishes switch-off from DNS red
+    await expect(
+      sendMailMessage(
+        userId,
+        actor,
+        {
+          fromMailboxId: 'mbx-yellow-off',
+          fromAddress: 'ops@brandc.com',
+          to: ['client@example.com'],
+          cc: [],
+          bcc: [],
+          subject: 'Yellow switch-off test',
+          htmlBody: '<p>hi</p>',
+          textBody: 'hi',
+        },
+        h,
+      ),
+    ).rejects.toThrow('发信开关当前处于关闭状态');
 
     // 4. Read-only archived mailbox -> 403 FORBIDDEN
     await expect(

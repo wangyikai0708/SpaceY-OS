@@ -261,7 +261,7 @@ export async function loadCurrentUser(
     status: r.status,
     defaultSignatureHtml: r.default_signature_html || r.domain_signature_html || '',
     aliases: Array.isArray(r.aliases) ? r.aliases : [],
-    sendingEnabled: r.sending_enabled ?? true,
+    sendingEnabled: r.dns_health === 'red' ? false : (r.sending_enabled ?? true),
     canSend: (r.can_send ?? true) && r.status === 'active',
     dnsHealth: r.dns_health ?? 'green',
   }));

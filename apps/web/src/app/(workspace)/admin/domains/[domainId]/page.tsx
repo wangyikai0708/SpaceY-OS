@@ -3,14 +3,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Save } from 'lucide-react';
+import { ArrowLeft, KeyRound, Save } from 'lucide-react';
 import { DnsChecklist, DnsHealthBadge } from '@/components/admin/dns-checklist';
 import { Button } from '@/components/ui/button';
 import { DomainBadge } from '@/components/ui/domain-badge';
 import { Input, Textarea } from '@/components/ui/input';
 import { bffRequest, BffClientError } from '@/lib/api/client';
 import type { DomainItem, OutboundChannel } from '@/lib/contracts';
+import {
+  getDefaultMailFromSubdomain,
+  normalizeDkimTokenInput,
+  summarizeDomainDnsLockState,
+} from '@/lib/domain-dkim';
 import { DOMAIN_COLOR_PRESETS } from '@/lib/utils';
+
+function padThreeTokens(tokens: string[]): [string, string, string] {
+  return [tokens[0] ?? '', tokens[1] ?? '', tokens[2] ?? ''];
+}
 
 export default function DomainDetailPage() {
   const params = useParams<{ domainId: string }>();
@@ -20,6 +29,7 @@ export default function DomainDetailPage() {
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [enablingSending, setEnablingSending] = useState(false);
   const [tab, setTab] = useState<'dns' | 'branding' | 'channel'>('dns');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -30,8 +40,9 @@ export default function DomainDetailPage() {
   const [defaultQuotaGb, setDefaultQuotaGb] = useState('2');
   const [defaultSignatureHtml, setDefaultSignatureHtml] = useState('');
   const [outboundChannel, setOutboundChannel] = useState<OutboundChannel>('aws_ses_daily');
-  const [dkimSelector, setDkimSelector] = useState('s1');
-  const [mailFromSubdomain, setMailFromSubdomain] = useState('mail');
+  const [sesDkimTokens, setSesDkimTokens] = useState<[string, string, string]>(['', '', '']);
+  const [resendDkimSelector, setResendDkimSelector] = useState('resend');
+  const [mailFromSubdomain, setMailFromSubdomain] = useState('bounce');
   const [sendingEnabled, setSendingEnabled] = useState(false);
 
   const hydrate = (d: DomainItem) => {
@@ -42,7 +53,9 @@ export default function DomainDetailPage() {
     setDefaultQuotaGb(d.defaultQuotaBytes === 0 ? '0' : String(Math.round(d.defaultQuotaBytes / 1024 ** 3)));
     setDefaultSignatureHtml(d.defaultSignatureHtml ?? '');
     setOutboundChannel(d.outboundChannel);
-    setDkimSelector(d.dkimSelector);
+    const tokens = Array.isArray(d.dkimSelectors) ? d.dkimSelectors : d.dkimSelector ? [d.dkimSelector] : [];
+    setSesDkimTokens(padThreeTokens(tokens));
+    setResendDkimSelector(tokens[0] || 'resend');
     setMailFromSubdomain(d.mailFromSubdomain);
     setSendingEnabled(d.sendingEnabled);
   };
@@ -66,6 +79,14 @@ export default function DomainDetailPage() {
     void loadDomain();
   }, [loadDomain]);
 
+  const updateSesToken = (index: 0 | 1 | 2, value: string) => {
+    setSesDkimTokens((prev) => {
+      const next: [string, string, string] = [...prev];
+      next[index] = value;
+      return next;
+    });
+  };
+
   const handleRecheck = async () => {
     setChecking(true);
     setFeedback(null);
@@ -74,7 +95,29 @@ export default function DomainDetailPage() {
         method: 'POST',
       });
       hydrate(res.data);
-      setFeedback({ type: 'ok', text: `实时 DNS 巡检完成，当前健康状态：${res.data.dnsHealth.toUpperCase()}` });
+      const lock = summarizeDomainDnsLockState(res.data);
+      if (res.data.dnsHealth === 'green' && res.data.sendingEnabled) {
+        setFeedback({ type: 'ok', text: '实时 DNS 巡检完成：全部 5 项绿灯通过，发信已启用。' });
+      } else if (res.data.dnsHealth === 'yellow' && res.data.sendingEnabled) {
+        setFeedback({
+          type: 'ok',
+          text: `实时 DNS 巡检完成：必需项（MX / SPF / DKIM）已通过，发信已启用${
+            lock.recommendedIssueLabels.length > 0
+              ? `；建议补全推荐项：${lock.recommendedIssueLabels.join('、')}`
+              : ''
+          }。`,
+        });
+      } else if (lock.lockedBySwitch) {
+        setFeedback({
+          type: 'ok',
+          text: '实时 DNS 巡检完成：必需项已通过，当前发信开关为手动关闭状态，可点击上方「立即开启发信」。',
+        });
+      } else {
+        setFeedback({
+          type: 'err',
+          text: `实时 DNS 巡检完成：仍为红灯（未通过必需项：${lock.failedRequiredLabels.join('、') || 'MX / SPF / DKIM'}），发信已锁定。`,
+        });
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -85,32 +128,107 @@ export default function DomainDetailPage() {
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleEnableSending = async () => {
+    setEnablingSending(true);
+    setFeedback(null);
+    try {
+      const res = await bffRequest<DomainItem>(`/api/admin/domains/${domainId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sendingEnabled: true }),
+      });
+      hydrate(res.data);
+      setFeedback({ type: 'ok', text: '已开启该域名外发邮件功能。' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof BffClientError ? err.message : '开启发信失败',
+      });
+    } finally {
+      setEnablingSending(false);
+    }
+  };
+
+  const handleSaveBranding = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setFeedback(null);
     try {
-      const gb = Math.max(0, Number(defaultQuotaGb) || 0);
       const res = await bffRequest<DomainItem>(`/api/admin/domains/${domainId}`, {
         method: 'PATCH',
         body: JSON.stringify({
           brandName,
           badgeColor,
           notes,
-          defaultQuotaBytes: gb === 0 ? 0 : Math.round(gb * 1024 * 1024 * 1024),
           defaultSignatureHtml,
+        }),
+      });
+      hydrate(res.data);
+      setFeedback({ type: 'ok', text: '域名品牌与签名配置已保存生效' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof BffClientError ? err.message : '保存品牌配置失败',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveChannel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const gb = Math.max(0, Number(defaultQuotaGb) || 0);
+      const dkimSelectors =
+        outboundChannel === 'aws_ses_daily'
+          ? sesDkimTokens.map((t) => normalizeDkimTokenInput(t)).filter(Boolean)
+          : [normalizeDkimTokenInput(resendDkimSelector) || 'resend'];
+      const res = await bffRequest<DomainItem>(`/api/admin/domains/${domainId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          defaultQuotaBytes: gb === 0 ? 0 : Math.round(gb * 1024 * 1024 * 1024),
           outboundChannel,
-          dkimSelector,
-          mailFromSubdomain,
+          dkimSelectors,
+          mailFromSubdomain:
+            mailFromSubdomain.trim() || getDefaultMailFromSubdomain(outboundChannel),
           sendingEnabled,
         }),
       });
       hydrate(res.data);
-      setFeedback({ type: 'ok', text: '域名配置已保存生效' });
+      setFeedback({
+        type: 'ok',
+        text: '通道、DKIM 与配额配置已保存；如修改了 DKIM 或 MAIL FROM，请前往「DNS 绿灯巡检」执行一次实时复检。',
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof BffClientError ? err.message : '保存域名配置失败',
+        text: err instanceof BffClientError ? err.message : '保存通道配置失败',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleQuickSaveDkimTokens = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const dkimSelectors = sesDkimTokens.map((t) => normalizeDkimTokenInput(t)).filter(Boolean);
+      const res = await bffRequest<DomainItem>(`/api/admin/domains/${domainId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ dkimSelectors }),
+      });
+      hydrate(res.data);
+      setFeedback({
+        type: 'ok',
+        text: `已保存 ${res.data.dkimSelectors.length} 个 Easy DKIM token，请确认 Cloudflare 已添加对应灰云 CNAME 后点击「一键实时巡检」。`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof BffClientError ? err.message : '保存 Easy DKIM token 失败',
       });
     } finally {
       setSaving(false);
@@ -128,6 +246,11 @@ export default function DomainDetailPage() {
       </div>
     );
   }
+
+  const dkimRecord = domain.records.find((r) => r.key === 'dkim');
+  const showQuickDkimEditor =
+    domain.outboundChannel === 'aws_ses_daily' &&
+    (domain.dkimSelectors.length < 3 || dkimRecord?.status !== 'pass');
 
   return (
     <div className="space-y-5 p-5 lg:p-6">
@@ -191,18 +314,59 @@ export default function DomainDetailPage() {
       </div>
 
       {tab === 'dns' && (
-        <DnsChecklist
-          domainName={domain.name}
-          dnsHealth={domain.dnsHealth}
-          records={domain.records}
-          lastCheckedAt={domain.lastCheckedAt}
-          checking={checking}
-          onRecheck={handleRecheck}
-        />
+        <div className="space-y-4">
+          {showQuickDkimEditor && (
+            <form
+              onSubmit={handleQuickSaveDkimTokens}
+              className="surface-card space-y-3 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <KeyRound className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  <span>
+                    AWS SES（{domain.sesRegion ?? 'us-east-1'}）Easy DKIM Token 配置（当前已填{' '}
+                    {domain.dkimSelectors.length}/3）
+                  </span>
+                </div>
+                <Button type="submit" variant="secondary" size="sm" disabled={saving}>
+                  <Save className="h-3 w-3" strokeWidth={1.6} />
+                  <span>{saving ? '保存中...' : '保存 Easy DKIM Token'}</span>
+                </Button>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                请先在 AWS SES（{domain.sesRegion ?? 'us-east-1'}）控制台为{' '}
+                <code className="font-mono">{domain.name}</code> 创建 Domain Identity（Easy DKIM），复制签发的 3 个 32 位小写字母数字 token 粘贴至下方（支持直接粘贴完整 CNAME 主机名/目标，请勿填写 <code className="font-mono">s1</code> 等占位符）。
+              </p>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {([0, 1, 2] as const).map((idx) => (
+                  <Input
+                    key={idx}
+                    value={sesDkimTokens[idx]}
+                    onChange={(e) => updateSesToken(idx, e.target.value)}
+                    placeholder={`Easy DKIM Token ${idx + 1}（32位）`}
+                    className="font-mono text-xs"
+                  />
+                ))}
+              </div>
+            </form>
+          )}
+
+          <DnsChecklist
+            domainName={domain.name}
+            dnsHealth={domain.dnsHealth}
+            sendingEnabled={domain.sendingEnabled}
+            records={domain.records}
+            lastCheckedAt={domain.lastCheckedAt}
+            checking={checking}
+            enablingSending={enablingSending}
+            onRecheck={handleRecheck}
+            onEnableSending={handleEnableSending}
+          />
+        </div>
       )}
 
       {tab === 'branding' && (
-        <form onSubmit={handleSave} className="surface-card max-w-2xl space-y-4 p-6">
+        <form onSubmit={handleSaveBranding} className="surface-card max-w-2xl space-y-4 p-6">
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-foreground">品牌显示名称</label>
             <Input value={brandName} onChange={(e) => setBrandName(e.target.value)} required />
@@ -256,7 +420,7 @@ export default function DomainDetailPage() {
       )}
 
       {tab === 'channel' && (
-        <form onSubmit={handleSave} className="surface-card max-w-2xl space-y-4 p-6">
+        <form onSubmit={handleSaveChannel} className="surface-card max-w-2xl space-y-4 p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-foreground">出站中继通道</label>
@@ -283,18 +447,45 @@ export default function DomainDetailPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-foreground">DKIM Selector</label>
-              <Input value={dkimSelector} onChange={(e) => setDkimSelector(e.target.value)} />
+          {outboundChannel === 'aws_ses_daily' ? (
+            <div className="space-y-2 rounded-control border border-border bg-surface-subtle/60 p-4">
+              <label className="block text-xs font-semibold text-foreground">
+                AWS SES Easy DKIM Tokens（区域：{domain.sesRegion ?? 'us-east-1'}，推荐填满 3 个 32 位 token）
+              </label>
+              <p className="text-[11px] text-muted-foreground">
+                兼容存量仅保存 1 个真实 token 的域名；请勿填写 <code className="font-mono">s1</code> 等占位符。支持直接粘贴完整 CNAME 主机名或目标值。
+              </p>
+              <div className="space-y-2">
+                {([0, 1, 2] as const).map((idx) => (
+                  <Input
+                    key={idx}
+                    value={sesDkimTokens[idx]}
+                    onChange={(e) => updateSesToken(idx, e.target.value)}
+                    placeholder={`Easy DKIM Token ${idx + 1}（32 位小写字母数字）`}
+                    className="font-mono text-xs"
+                  />
+                ))}
+              </div>
             </div>
+          ) : (
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-foreground">MAIL FROM 子域前缀</label>
+              <label className="block text-xs font-medium text-foreground">Resend DKIM Selector</label>
               <Input
-                value={mailFromSubdomain}
-                onChange={(e) => setMailFromSubdomain(e.target.value)}
+                value={resendDkimSelector}
+                onChange={(e) => setResendDkimSelector(e.target.value)}
+                placeholder="resend"
               />
             </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">
+              Custom MAIL FROM 子域前缀（期望 MX：feedback-smtp.{domain.sesRegion ?? 'us-east-1'}.amazonses.com）
+            </label>
+            <Input
+              value={mailFromSubdomain}
+              onChange={(e) => setMailFromSubdomain(e.target.value)}
+            />
           </div>
 
           <label className="flex items-center gap-2.5 rounded-control border border-border bg-surface-subtle p-3.5 text-xs">
@@ -309,8 +500,10 @@ export default function DomainDetailPage() {
               <div className="font-medium text-foreground">启用该域名外发邮件</div>
               <div className="text-[11px] text-muted-foreground">
                 {domain.dnsHealth === 'red'
-                  ? '红灯状态下强制锁定关闭，请先通过 MX / SPF / DKIM 巡检'
-                  : '关闭后 T7 客户端将禁止选择该域名下邮箱作为发件人'}
+                  ? '红灯状态下强制锁定关闭，请先通过 MX / SPF / DKIM 必需项巡检'
+                  : domain.dnsHealth === 'yellow'
+                    ? '当前为黄灯（必需项已通过，允许开启发信）；关闭后 Webmail 将禁止使用该域名发信'
+                    : '当前为绿灯；关闭后 Webmail 将禁止使用该域名发信'}
               </div>
             </div>
           </label>

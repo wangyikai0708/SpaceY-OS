@@ -13,6 +13,7 @@ export const SUPPORTED_CHANNELS = ['aws_ses_daily', 'resend_mvp', 'hostinger_tra
 
 const CLOUDFLARE_MX_REGEX = /^route[1-9]\.mx\.cloudflare\.net$/i;
 const HOSTINGER_MX_REGEX = /^mx[12]\.hostinger\.com$/i;
+const AWS_SES_EASY_DKIM_TOKEN_REGEX = /^[a-z0-9]{32}$/;
 const DEFAULT_RESOLVERS = ['1.1.1.1', '8.8.8.8'];
 
 /**
@@ -37,6 +38,20 @@ function normalizeHost(host) {
 }
 
 /**
+ * 校验 DKIM TXT 记录是否包含有效非空 Base64 公钥字段 `p=`
+ * 兼容标准 `v=DKIM1; k=rsa; p=...` 及 AWS SES Easy DKIM 托管记录 `p=MIGfMA0...`
+ */
+export function hasValidDkimPublicKey(txt) {
+  const normalized = String(txt || '').trim();
+  if (!normalized) return false;
+  const match = /(?:^|;\s*)p=([A-Za-z0-9+/=\s]+?)(?:\s*;|$)/i.exec(normalized);
+  if (!match || !match[1]) return false;
+  const keyMaterial = match[1].replace(/\s+/g, '');
+  if (keyMaterial.length < 32) return false;
+  return /^[A-Za-z0-9+/]+={0,2}$/.test(keyMaterial);
+}
+
+/**
  * 创建基于 Node 原生 dns/promises 的只读解析适配器
  */
 export function createNodeDnsAdapter(servers = DEFAULT_RESOLVERS) {
@@ -49,7 +64,13 @@ export function createNodeDnsAdapter(servers = DEFAULT_RESOLVERS) {
     try {
       return await fn();
     } catch (err) {
-      if (err && (err.code === 'ENODATA' || err.code === 'ENOTFOUND' || err.code === 'NODATA')) {
+      if (
+        err &&
+        (err.code === 'ENODATA' ||
+          err.code === 'ENOTFOUND' ||
+          err.code === 'NODATA' ||
+          err.code === 'NXDOMAIN')
+      ) {
         return [];
       }
       throw err;
@@ -72,6 +93,59 @@ export function createNodeDnsAdapter(servers = DEFAULT_RESOLVERS) {
       return records.map(normalizeHost);
     },
   };
+}
+
+async function safeLookup(fn, fallback) {
+  try {
+    return { value: await fn() };
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+        ? err.code.toUpperCase()
+        : err instanceof Error && /NXDOMAIN|ENOTFOUND/i.test(err.message)
+          ? 'ENOTFOUND'
+          : 'ERROR';
+    if (
+      code === 'ENODATA' ||
+      code === 'ENOTFOUND' ||
+      code === 'NODATA' ||
+      code === 'NXDOMAIN'
+    ) {
+      return { value: fallback, errorCode: code };
+    }
+    throw err;
+  }
+}
+
+/**
+ * 对 CNAME 目标执行二次 DNS 解析（支持最多 3 跳 CNAME 链），校验目标是否存在有效 TXT 记录
+ */
+async function resolveCnameTargetTxt(initialTarget, dns) {
+  let current = normalizeHost(initialTarget);
+  const visited = new Set([current]);
+
+  for (let hop = 0; hop < 3; hop += 1) {
+    const txtRes = await safeLookup(() => dns.resolveTxt(current), []);
+    const txts = (txtRes.value || []).map((t) => String(t).trim()).filter(Boolean);
+    if (txts.length > 0) {
+      return { finalTarget: current, txts };
+    }
+
+    const cnameRes = await safeLookup(() => dns.resolveCname(current), []);
+    const nextRaw = (cnameRes.value || [])[0];
+    if (!nextRaw) {
+      return { finalTarget: current, txts: [], errorCode: txtRes.errorCode };
+    }
+
+    const next = normalizeHost(nextRaw);
+    if (visited.has(next)) {
+      return { finalTarget: current, txts: [], errorCode: 'CNAME_LOOP' };
+    }
+    visited.add(next);
+    current = next;
+  }
+
+  return { finalTarget: current, txts: [], errorCode: 'CNAME_DEPTH' };
 }
 
 /**
@@ -236,7 +310,6 @@ async function checkSpf(domain, channel, dns) {
 
   if (!spfLower.includes(expectedInclude)) {
     if (channel === 'resend_mvp') {
-      // Resend 默认使用 send.<domain> 作为 MAIL FROM，根域缺 include:amazonses.com 给 warn 而非硬 fail
       return {
         ...base,
         status: 'warn',
@@ -271,10 +344,11 @@ async function checkSpf(domain, channel, dns) {
 
 /**
  * 3. 检查 DKIM（AWS SES Easy DKIM CNAME / Resend TXT / Hostinger CNAME）
+ * 强制对 CNAME 目标执行二次 TXT 解析，校验目标非 NXDOMAIN 且包含有效非空 p= 公钥。
  */
 async function checkDkim(domain, channel, dkimSelectors, dns) {
   let selectors = Array.isArray(dkimSelectors)
-    ? dkimSelectors.map((s) => s.trim()).filter(Boolean)
+    ? Array.from(new Set(dkimSelectors.map((s) => s.trim().toLowerCase()).filter(Boolean)))
     : [];
 
   if (selectors.length === 0) {
@@ -309,45 +383,63 @@ async function checkDkim(domain, channel, dkimSelectors, dns) {
   const observedValues = [];
   const missing = [];
   const invalid = [];
+  let validCount = 0;
 
   for (const sel of selectors) {
     const fqdn = `${sel}._domainkey.${domain}`;
-    const cnames = await dns.resolveCname(fqdn);
-    const txts = await dns.resolveTxt(fqdn);
+    const [cnameRes, txtRes] = await Promise.all([
+      safeLookup(() => dns.resolveCname(fqdn), []),
+      safeLookup(() => dns.resolveTxt(fqdn), []),
+    ]);
+    const cnames = (cnameRes.value || []).map(normalizeHost).filter(Boolean);
+    const txts = (txtRes.value || []).map((t) => String(t).trim()).filter(Boolean);
 
-    if (channel === 'aws_ses_daily') {
-      const expectedTarget = `${sel.toLowerCase()}.dkim.amazonses.com`;
-      if (cnames.length > 0) {
-        observedValues.push(`${sel}._domainkey CNAME ${cnames[0]}`);
-        if (cnames[0] !== expectedTarget && !cnames[0].endsWith('.dkim.amazonses.com')) {
-          invalid.push(`${sel}._domainkey 指向 ${cnames[0]}（期望 ${expectedTarget}）`);
+    if (cnames.length > 0) {
+      const target = cnames[0];
+      if (channel === 'aws_ses_daily') {
+        const expectedTarget = `${sel}.dkim.amazonses.com`;
+        if (target !== expectedTarget) {
+          observedValues.push(`${sel}._domainkey CNAME ${target}（指向异常）`);
+          invalid.push(`${sel}._domainkey 指向 ${target}（期望 ${expectedTarget}）`);
+          continue;
         }
-      } else if (txts.some((t) => /p=[A-Za-z0-9+/=]{32,}/.test(t))) {
-        observedValues.push(`${sel}._domainkey TXT (DKIM 公钥已存在)`);
-      } else {
-        missing.push(`${sel}._domainkey`);
+      } else if (channel === 'hostinger_transition') {
+        if (!target.endsWith('.dkim.mail.hostinger.com')) {
+          observedValues.push(`${sel}._domainkey CNAME ${target}（指向异常）`);
+          invalid.push(`${sel}._domainkey 指向 ${target}`);
+          continue;
+        }
       }
-    } else if (channel === 'resend_mvp') {
-      const validTxt = txts.find((t) => /p=[A-Za-z0-9+/=]{32,}/.test(t));
-      if (validTxt) {
-        observedValues.push(`${sel}._domainkey TXT ${validTxt.slice(0, 64)}...`);
-      } else if (cnames.length > 0) {
-        observedValues.push(`${sel}._domainkey CNAME ${cnames[0]}`);
+
+      // 二次 DNS 解析：必须验证 CNAME 目标存在有效 DKIM 公钥 TXT（非 NXDOMAIN 且含非空 p=）
+      const targetRes = await resolveCnameTargetTxt(target, dns);
+      const validTargetTxt = targetRes.txts.find((t) => hasValidDkimPublicKey(t));
+
+      if (validTargetTxt) {
+        validCount += 1;
+        observedValues.push(`${sel}._domainkey -> ${target} (DKIM 公钥有效)`);
+      } else if (targetRes.txts.length === 0) {
+        const reasonTag =
+          targetRes.errorCode === 'ENOTFOUND' || targetRes.errorCode === 'NXDOMAIN'
+            ? 'NXDOMAIN'
+            : '目标无有效 TXT';
+        observedValues.push(`${sel}._domainkey -> ${target} (${reasonTag})`);
+        invalid.push(`${sel}._domainkey -> ${target}（目标解析失败：${reasonTag}，未找到有效 DKIM 公钥）`);
       } else {
-        missing.push(`${sel}._domainkey`);
+        observedValues.push(`${sel}._domainkey -> ${target} (目标 TXT 缺少有效 p= 公钥)`);
+        invalid.push(`${sel}._domainkey -> ${target}（目标 TXT 未包含有效非空 p= 公钥）`);
+      }
+    } else if (txts.length > 0) {
+      const validTxt = txts.find((t) => hasValidDkimPublicKey(t));
+      if (validTxt) {
+        validCount += 1;
+        observedValues.push(`${sel}._domainkey TXT (DKIM 公钥有效)`);
+      } else {
+        observedValues.push(`${sel}._domainkey TXT (缺少有效 p= 公钥)`);
+        invalid.push(`${sel}._domainkey 的 TXT 记录缺少有效非空 p= 公钥`);
       }
     } else {
-      // hostinger_transition
-      if (cnames.length > 0) {
-        observedValues.push(`${sel}._domainkey CNAME ${cnames[0]}`);
-        if (!cnames[0].endsWith('.dkim.mail.hostinger.com')) {
-          invalid.push(`${sel}._domainkey 指向 ${cnames[0]}`);
-        }
-      } else if (txts.some((t) => /p=[A-Za-z0-9+/=]{32,}/.test(t))) {
-        observedValues.push(`${sel}._domainkey TXT (DKIM 公钥已存在)`);
-      } else {
-        missing.push(`${sel}._domainkey`);
-      }
+      missing.push(`${sel}._domainkey`);
     }
   }
 
@@ -363,12 +455,26 @@ async function checkDkim(domain, channel, dkimSelectors, dns) {
 
   if (missing.length > 0 || invalid.length > 0) {
     const reasons = [];
+    if (selectors.length > 1) reasons.push(`有效 ${validCount}/${selectors.length} 条`);
     if (missing.length > 0) reasons.push(`缺失：${missing.join(', ')}`);
-    if (invalid.length > 0) reasons.push(`指向异常：${invalid.join('; ')}`);
+    if (invalid.length > 0) reasons.push(`失效/异常：${invalid.join('；')}`);
+    const hasPlaceholderSesToken =
+      channel === 'aws_ses_daily' && selectors.some((s) => !AWS_SES_EASY_DKIM_TOKEN_REGEX.test(s));
+    const placeholderNote = hasPlaceholderSesToken
+      ? ' 注意：AWS SES Easy DKIM 需使用控制台签发的 32 位小写字母数字 token，请勿使用 s1 等占位符。'
+      : '';
     return {
       ...base,
       status: 'fail',
-      hint: `DKIM 校验未通过（${reasons.join('；')}）。在 Cloudflare 添加 DKIM 记录时务必关闭橙云（设为灰云 DNS Only）。`,
+      hint: `DKIM 校验未通过（${reasons.join('；')}）。在 Cloudflare 添加 DKIM 记录时务必关闭橙云（设为灰云 DNS Only）。${placeholderNote}`,
+    };
+  }
+
+  if (channel === 'aws_ses_daily' && selectors.length < 3) {
+    return {
+      ...base,
+      status: 'pass',
+      hint: `已验证 ${selectors.length}/3 条 Easy DKIM 记录（向下兼容）；建议补齐 AWS SES 签发的全部 3 个 token 以支持密钥自动轮换。`,
     };
   }
 
@@ -443,15 +549,16 @@ async function checkDmarc(domain, dns) {
  * 5. 检查 Custom MAIL FROM（AWS SES: bounce.<domain>；Resend: send.<domain>）
  */
 async function checkMailFrom(domain, channel, region, mailFromSubdomain, dns) {
+  const normalizedRegion = String(region || 'us-east-1').trim().toLowerCase();
   const sub =
-    mailFromSubdomain ||
+    (mailFromSubdomain || '').trim().toLowerCase() ||
     (channel === 'resend_mvp' ? 'send' : 'bounce');
   const fqdn = `${sub}.${domain}`;
-  const expectedMx = `feedback-smtp.${region}.amazonses.com`;
+  const expectedMx = `feedback-smtp.${normalizedRegion}.amazonses.com`;
 
   const base = {
     key: 'mail_from',
-    required: false,
+    required: channel === 'resend_mvp',
     type: 'MX',
     host: sub,
     expectedValue: `MX 10 ${expectedMx} + TXT "v=spf1 include:amazonses.com ~all"`,
@@ -473,40 +580,56 @@ async function checkMailFrom(domain, channel, region, mailFromSubdomain, dns) {
   ]);
 
   const observed = [
-    ...mxList.map((m) => `MX ${m.priority} ${m.exchange}`),
-    ...txtList.filter((t) => /^v=spf1/i.test(t.trim())).map((t) => `TXT ${t}`),
+    ...mxList.map((m) => `MX ${m.priority} ${normalizeHost(m.exchange)}`),
+    ...txtList.filter((t) => /^v=spf1(?:\s|$)/i.test(t.trim())).map((t) => `TXT ${t}`),
   ];
   base.observedValues = observed;
 
-  const hasValidMx = mxList.some(
-    (m) => m.exchange === expectedMx || /^feedback-smtp\.[a-z0-9-]+\.amazonses\.com$/i.test(m.exchange),
-  );
-  const exactRegionMx = mxList.some((m) => m.exchange === expectedMx);
-  const spfRecords = txtList.filter((t) => /^v=spf1/i.test(t.trim()));
-  const hasSesSpf = spfRecords.length === 1 && spfRecords[0].toLowerCase().includes('include:amazonses.com');
+  const exactRegionMx = mxList.some((m) => normalizeHost(m.exchange) === expectedMx);
+  const wrongRegionMx = mxList.find((m) => {
+    const ex = normalizeHost(m.exchange);
+    return /^feedback-smtp\.[a-z0-9-]+\.amazonses\.com$/i.test(ex) && ex !== expectedMx;
+  });
 
-  if (hasValidMx && hasSesSpf) {
-    if (!exactRegionMx) {
-      return {
-        ...base,
-        status: 'warn',
-        hint: `检测到 ${fqdn} 的 MX 指向其他 AWS Region（期望 ${expectedMx}），请确认与当前中继 Region（${region}）一致。`,
-      };
-    }
+  const spfRecords = txtList.filter((t) => /^v=spf1(?:\s|$)/i.test(t.trim()));
+  const hasMultipleSpf = spfRecords.length > 1;
+  const hasSesSpf =
+    spfRecords.length === 1 && spfRecords[0].toLowerCase().includes('include:amazonses.com');
+
+  if (exactRegionMx && hasSesSpf) {
     return { ...base, status: 'pass' };
   }
 
-  const missingParts = [];
-  if (!hasValidMx) missingParts.push(`MX 10 ${expectedMx}`);
-  if (!hasSesSpf) missingParts.push('TXT "v=spf1 include:amazonses.com ~all"');
+  if (wrongRegionMx && hasSesSpf) {
+    return {
+      ...base,
+      status: 'warn',
+      hint: `检测到 ${fqdn} 的 MX 指向 ${normalizeHost(wrongRegionMx.exchange)}，与当前配置的 AWS_SES_REGION（${normalizedRegion}，期望 ${expectedMx}）不一致，请修正为同区域 MX 后复检。`,
+    };
+  }
+
+  const issues = [];
+  if (wrongRegionMx) {
+    issues.push(
+      `MX 指向 ${normalizeHost(wrongRegionMx.exchange)}，与当前 AWS_SES_REGION（${normalizedRegion}，期望 ${expectedMx}）不一致`,
+    );
+  } else if (!exactRegionMx) {
+    issues.push(`缺失 MX 10 ${expectedMx}`);
+  }
+
+  if (hasMultipleSpf) {
+    issues.push(`检测到 ${spfRecords.length} 条重复的 v=spf1 TXT 记录，请合并为唯一一条`);
+  } else if (!hasSesSpf) {
+    issues.push('缺失 TXT "v=spf1 include:amazonses.com ~all"');
+  }
 
   return {
     ...base,
     status: channel === 'resend_mvp' ? 'fail' : 'warn',
     hint:
       channel === 'resend_mvp'
-        ? `Resend 依赖 ${fqdn} 完成退信与 SPF 校验，当前缺失：${missingParts.join(' 与 ')}。`
-        : `推荐配置 Custom MAIL FROM（${fqdn}）以实现严格 SPF 对齐，当前缺失：${missingParts.join(' 与 ')}。`,
+        ? `Resend 依赖 ${fqdn} 完成退信与 SPF 校验：${issues.join('；')}。`
+        : `推荐配置 Custom MAIL FROM（${fqdn}）以实现严格 SPF 对齐：${issues.join('；')}。`,
   };
 }
 
@@ -551,13 +674,14 @@ export async function inspectDomainDns({
   }
 
   const dns = dnsAdapter || createNodeDnsAdapter(resolvers);
+  const normalizedRegion = String(region || 'us-east-1').trim().toLowerCase();
 
   const [mx, spf, dkim, dmarc, mailFrom] = await Promise.all([
     checkMx(domain, dns),
     checkSpf(domain, outboundChannel, dns),
     checkDkim(domain, outboundChannel, dkimSelectors, dns),
     checkDmarc(domain, dns),
-    checkMailFrom(domain, outboundChannel, region, mailFromSubdomain, dns),
+    checkMailFrom(domain, outboundChannel, normalizedRegion, mailFromSubdomain, dns),
   ]);
 
   const records = [mx, spf, dkim, dmarc, mailFrom];
@@ -573,8 +697,10 @@ export async function inspectDomainDns({
   return {
     domain,
     outboundChannel,
-    region,
-    mailFromSubdomain: mailFromSubdomain || (outboundChannel === 'resend_mvp' ? 'send' : 'bounce'),
+    region: normalizedRegion,
+    mailFromSubdomain:
+      (mailFromSubdomain || '').trim().toLowerCase() ||
+      (outboundChannel === 'resend_mvp' ? 'send' : 'bounce'),
     dnsHealth,
     sendingEnabled: dnsHealth !== 'red',
     summary,

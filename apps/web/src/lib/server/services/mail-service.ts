@@ -180,7 +180,7 @@ export async function loadAuthorizedMailboxesForUser(
     domainName: r.domain_name.toLowerCase(),
     domainBrandName: r.domain_brand_name || r.domain_name,
     domainBadgeColor: r.badge_color,
-    sendingEnabled: Boolean(r.sending_enabled),
+    sendingEnabled: r.dns_health === 'red' ? false : Boolean(r.sending_enabled),
     dnsHealth: r.dns_health ?? 'red',
     defaultSignatureHtml: r.default_signature_html || r.domain_signature_html || '',
     stalwartPrincipalName: r.stalwart_principal_name || r.address.toLowerCase(),
@@ -633,12 +633,16 @@ export async function sendMailMessage(
   );
 
   if (!ctx.sendingEnabled) {
-    throw new AppError(
-      403,
-      'DOMAIN_DNS_NOT_READY',
-      `域名 ${ctx.domainName} 尚未通过 DNS 绿灯巡检或发信开关已关闭，请先在多域名管理台完成配置`,
-      { domainId: ctx.domainId, domainName: ctx.domainName, dnsHealth: ctx.dnsHealth },
-    );
+    const message =
+      ctx.dnsHealth === 'red'
+        ? `域名 ${ctx.domainName} 尚未通过 DNS 必需项（MX / SPF / DKIM）巡检，发信已锁定，请先在多域名管理台完成配置`
+        : `域名 ${ctx.domainName} 的 DNS 必需项已通过（当前${ctx.dnsHealth === 'yellow' ? '黄灯' : '绿灯'}），但发信开关当前处于关闭状态，请先在多域名管理台手动开启发信`;
+    throw new AppError(403, 'DOMAIN_DNS_NOT_READY', message, {
+      domainId: ctx.domainId,
+      domainName: ctx.domainName,
+      dnsHealth: ctx.dnsHealth,
+      lockReason: ctx.dnsHealth === 'red' ? 'dns_required_failed' : 'sending_switch_off',
+    });
   }
 
   const attachments = resolveAttachmentsForSubmission(

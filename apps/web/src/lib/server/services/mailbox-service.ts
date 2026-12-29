@@ -5,6 +5,7 @@ import type {
   SpoolerOverview,
   SpoolerSyncStatus,
 } from '@/lib/contracts';
+import { hasNonAsciiCharacters } from '@/lib/password-policy';
 import { recordAuditLog } from '@/lib/server/audit';
 import type { DbRunner } from '@/lib/server/db';
 import { query, withTransaction } from '@/lib/server/db';
@@ -27,7 +28,14 @@ export const createMailboxSchema = z.object({
     .toLowerCase()
     .regex(LOCAL_PART_REGEX, '邮箱前缀仅支持小写字母、数字及 . _ + -'),
   displayName: z.string().trim().min(1, '请输入显示名称').max(80),
-  password: z.string().min(10, '初始密码至少 10 位').max(128),
+  password: z
+    .string()
+    .min(10, '初始密码至少 10 位')
+    .max(128)
+    .refine(
+      (v) => !hasNonAsciiCharacters(v),
+      '邮箱密码仅支持半角 ASCII 字符（英文、数字及常见英文标点），请勿包含中文或全角符号',
+    ),
   quotaBytes: z.number().int().min(0).optional(),
   aliases: z.array(z.string().trim().toLowerCase()).max(20).default([]),
   dailySendLimit: z.number().int().min(1).max(5000).default(200),
@@ -41,7 +49,15 @@ export const updateMailboxSchema = z.object({
   aliases: z.array(z.string().trim().toLowerCase()).max(20).optional(),
   dailySendLimit: z.number().int().min(1).max(5000).optional(),
   boundUserIds: z.array(z.string().uuid()).optional(),
-  newPassword: z.string().min(10, '新密码至少 10 位').max(128).optional(),
+  newPassword: z
+    .string()
+    .min(10, '新密码至少 10 位')
+    .max(128)
+    .refine(
+      (v) => !hasNonAsciiCharacters(v),
+      '邮箱密码仅支持半角 ASCII 字符（英文、数字及常见英文标点），请勿包含中文或全角符号',
+    )
+    .optional(),
   defaultSignatureHtml: z.string().max(10_000).optional(),
 });
 

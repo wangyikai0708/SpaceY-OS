@@ -230,8 +230,10 @@ export default function AdminDomainsPage() {
                     <td className="px-3 py-3.5">
                       {dom.sendingEnabled ? (
                         <Badge variant="success">已启用发信</Badge>
+                      ) : dom.dnsHealth === 'red' ? (
+                        <Badge variant="danger">已锁定（DNS 必需项未通）</Badge>
                       ) : (
-                        <Badge variant="neutral">未启用（待绿灯）</Badge>
+                        <Badge variant="warning">发信开关已关闭</Badge>
                       )}
                     </td>
                     <td className="px-3 py-3.5 text-[11px] text-muted-foreground">

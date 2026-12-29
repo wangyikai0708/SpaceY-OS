@@ -49,6 +49,7 @@ export interface DnsInspectionReport {
 
 export const SUPPORTED_CHANNELS: OutboundChannel[];
 export function normalizeDomain(raw: string): string;
+export function hasValidDkimPublicKey(txt: string): boolean;
 export function createNodeDnsAdapter(servers?: string[]): DnsAdapter;
 export function estimateSpfLookups(spfRecord: string): number;
 export function parseDmarcRecord(txt: string): Record<string, string>;

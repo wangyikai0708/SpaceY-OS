@@ -397,7 +397,11 @@ export function TiptapComposer({
       return;
     }
     if (!selectedIdentity.sendingEnabled) {
-      setError(`域名 ${selectedIdentity.domainName} 尚未通过 DNS 绿灯巡检，已锁定发信`);
+      setError(
+        selectedIdentity.dnsHealth === 'red'
+          ? `域名 ${selectedIdentity.domainName} 的 DNS 必需项（MX / SPF / DKIM）尚未巡检通过，发信已锁定`
+          : `域名 ${selectedIdentity.domainName} 的 DNS 必需项已通过，但发信开关当前已关闭，请先在域名详情页开启发信`,
+      );
       return;
     }
     if (to.length === 0) {
@@ -471,7 +475,13 @@ export function TiptapComposer({
     Boolean(selectedIdentity) &&
     initialDraft?.originalReplyDomain !== selectedIdentity?.domainName;
 
-  const sendLockedByDns = Boolean(selectedIdentity && !selectedIdentity.sendingEnabled);
+  const sendLockedByDns = Boolean(
+    selectedIdentity && !selectedIdentity.sendingEnabled && selectedIdentity.dnsHealth === 'red',
+  );
+  const sendLockedBySwitch = Boolean(
+    selectedIdentity && !selectedIdentity.sendingEnabled && selectedIdentity.dnsHealth !== 'red',
+  );
+  const sendLockedByDomain = sendLockedByDns || sendLockedBySwitch;
   const sendLockedByStatus = Boolean(selectedIdentity && !selectedIdentity.canSend);
 
   if (minimized) {
@@ -611,7 +621,11 @@ export function TiptapComposer({
                   <option key={opt.key} value={opt.key}>
                     {opt.displayName} &lt;{opt.address}&gt;
                     {opt.isAlias ? ' (别名)' : ''}
-                    {!opt.sendingEnabled ? ' [DNS 未就绪 · 锁定]' : ''}
+                    {!opt.sendingEnabled
+                      ? opt.dnsHealth === 'red'
+                        ? ' [DNS 必需项未通 · 锁定]'
+                        : ' [发信开关已关闭]'
+                      : ''}
                     {!opt.canSend ? ' [只读]' : ''}
                   </option>
                 ))}
@@ -626,7 +640,7 @@ export function TiptapComposer({
             </button>
           </div>
 
-          {/* Domain DNS Lock / Cross-domain Warning Banners */}
+          {/* Domain DNS Lock / Switch-Off / Cross-domain Warning Banners */}
           {sendLockedByDns && selectedIdentity && (
             <div
               data-testid="dns-lock-banner"
@@ -635,7 +649,7 @@ export function TiptapComposer({
               <span className="flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
                 <span>
-                  域名 <strong>{selectedIdentity.domainName}</strong> 尚未通过 DNS 绿灯巡检，发信已锁定。
+                  域名 <strong>{selectedIdentity.domainName}</strong> 的 DNS 必需项（MX / SPF / DKIM）尚未巡检通过，发信已锁定。
                 </span>
               </span>
               <Link
@@ -643,6 +657,27 @@ export function TiptapComposer({
                 className="font-semibold underline underline-offset-2"
               >
                 前往 DNS 巡检
+              </Link>
+            </div>
+          )}
+
+          {sendLockedBySwitch && selectedIdentity && (
+            <div
+              data-testid="dns-lock-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-status-warning-fg/25 bg-status-warning-bg px-3 py-2 text-[11px] text-status-warning-fg"
+            >
+              <span className="flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} />
+                <span>
+                  域名 <strong>{selectedIdentity.domainName}</strong> 的 DNS 必需项已通过（当前
+                  {selectedIdentity.dnsHealth === 'yellow' ? '黄灯' : '绿灯'}），但发信开关尚未开启，暂无法发信。
+                </span>
+              </span>
+              <Link
+                href={`/admin/domains/${selectedIdentity.domainId}`}
+                className="font-semibold underline underline-offset-2"
+              >
+                前往开启发信
               </Link>
             </div>
           )}
@@ -883,7 +918,7 @@ export function TiptapComposer({
               variant="primary"
               size="md"
               onClick={() => void executeSend(false)}
-              disabled={sending || uploadingCount > 0 || sendLockedByDns || sendLockedByStatus}
+              disabled={sending || uploadingCount > 0 || sendLockedByDomain || sendLockedByStatus}
               title="发送邮件 (Cmd/Ctrl + Enter)"
             >
               <Send className="h-3.5 w-3.5" strokeWidth={1.6} />
