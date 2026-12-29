@@ -15,6 +15,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import { PasswordAsciiWarning } from '@/components/admin/password-ascii-warning';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DomainBadge } from '@/components/ui/domain-badge';
@@ -22,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { bffRequest, BffClientError } from '@/lib/api/client';
 import type { DomainItem, MailboxItem, WorkspaceUserOption } from '@/lib/contracts';
+import { inspectPasswordAscii } from '@/lib/password-policy';
 import { formatBytes, formatUsedBytes } from '@/lib/utils';
 
 function generateStrongPassword(): string {
@@ -147,8 +149,18 @@ function MailboxesPageInner() {
     }
   };
 
+  const cPasswordCheck = inspectPasswordAscii(cPassword);
+  const eNewPasswordCheck = inspectPasswordAscii(eNewPassword);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cPasswordCheck.hasNonAscii) {
+      setFeedback({
+        type: 'err',
+        text: cPasswordCheck.warningMessage ?? '邮箱密码仅支持半角 ASCII 字符',
+      });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -203,6 +215,13 @@ function MailboxesPageInner() {
   const handleEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTarget) return;
+    if (eNewPassword.trim() && eNewPasswordCheck.hasNonAscii) {
+      setFeedback({
+        type: 'err',
+        text: eNewPasswordCheck.warningMessage ?? '邮箱密码仅支持半角 ASCII 字符',
+      });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -639,6 +658,7 @@ function MailboxesPageInner() {
               onChange={(e) => setCPassword(e.target.value)}
               className="font-mono text-xs"
             />
+            <PasswordAsciiWarning password={cPassword} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -704,7 +724,7 @@ function MailboxesPageInner() {
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               取消
             </Button>
-            <Button type="submit" variant="primary" disabled={submitting}>
+            <Button type="submit" variant="primary" disabled={submitting || cPasswordCheck.hasNonAscii}>
               {submitting ? '正在创建并同步...' : '创建账号'}
             </Button>
           </div>
@@ -778,6 +798,7 @@ function MailboxesPageInner() {
               placeholder="留空则不修改密码"
               className="font-mono text-xs"
             />
+            <PasswordAsciiWarning password={eNewPassword} showHelper={Boolean(eNewPassword)} />
           </div>
 
           {users.length > 0 && (
@@ -806,7 +827,7 @@ function MailboxesPageInner() {
             <Button variant="secondary" onClick={() => setEditTarget(null)}>
               取消
             </Button>
-            <Button type="submit" variant="primary" disabled={submitting}>
+            <Button type="submit" variant="primary" disabled={submitting || eNewPasswordCheck.hasNonAscii}>
               {submitting ? '保存中...' : '保存修改'}
             </Button>
           </div>

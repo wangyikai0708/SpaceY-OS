@@ -2,6 +2,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PasswordAsciiWarning } from '@/components/admin/password-ascii-warning';
 import { SafeHtmlViewer } from '@/components/mail/safe-html-viewer';
 import { TiptapComposer } from '@/components/mail/tiptap-composer';
 import { ThemeProvider } from '@/components/theme/theme-provider';
@@ -66,6 +67,38 @@ const SAMPLE_MAILBOXES: MailboxSummary[] = [
     canSend: true,
     dnsHealth: 'red',
     defaultSignatureHtml: '<p>Brand B Support Desk</p>',
+  },
+  {
+    id: 'mbx-c',
+    address: 'ops@brandc.com',
+    localPart: 'ops',
+    domainId: 'dom-c',
+    domainName: 'brandc.com',
+    badgeColor: 'amber',
+    displayName: 'Brand C Ops',
+    unreadCount: 0,
+    status: 'active',
+    aliases: [],
+    sendingEnabled: false,
+    canSend: true,
+    dnsHealth: 'yellow',
+    defaultSignatureHtml: '<p>Brand C Ops</p>',
+  },
+  {
+    id: 'mbx-d',
+    address: 'hello@brandd.com',
+    localPart: 'hello',
+    domainId: 'dom-d',
+    domainName: 'brandd.com',
+    badgeColor: 'emerald',
+    displayName: 'Brand D Hello',
+    unreadCount: 0,
+    status: 'active',
+    aliases: [],
+    sendingEnabled: true,
+    canSend: true,
+    dnsHealth: 'yellow',
+    defaultSignatureHtml: '<p>Brand D</p>',
   },
 ];
 
@@ -176,10 +209,37 @@ describe('TiptapComposer UI Interactions & DNS Sending Lock', () => {
     const sendBtn = screen.getByRole('button', { name: /发送邮件/ }) as HTMLButtonElement;
     expect(sendBtn.disabled).toBe(false);
 
-    // Switch From identity to DNS-red domain -> DNS lock banner appears & Send button disables
+    // Switch From identity to DNS-red domain -> DNS required lock banner appears & Send button disables
     fireEvent.change(select, { target: { value: dnsRedOpt.key } });
     expect(screen.getByTestId('dns-lock-banner').textContent).toContain('brandb.com');
+    expect(screen.getByTestId('dns-lock-banner').textContent).toContain('DNS 必需项');
     expect(sendBtn.disabled).toBe(true);
+
+    // Switch From identity to yellow domain with switch off -> switch-off banner appears (not DNS failure)
+    const yellowSwitchOffOpt = options.find((o) => o.address === 'ops@brandc.com')!;
+    fireEvent.change(select, { target: { value: yellowSwitchOffOpt.key } });
+    expect(screen.getByTestId('dns-lock-banner').textContent).toContain('DNS 必需项已通过');
+    expect(screen.getByTestId('dns-lock-banner').textContent).toContain('发信开关尚未开启');
+    expect(sendBtn.disabled).toBe(true);
+
+    // Switch From identity to yellow domain with sendingEnabled=true -> unlocked and ready to send
+    const yellowEnabledOpt = options.find((o) => o.address === 'hello@brandd.com')!;
+    fireEvent.change(select, { target: { value: yellowEnabledOpt.key } });
+    expect(screen.queryByTestId('dns-lock-banner')).toBeNull();
+    expect(sendBtn.disabled).toBe(false);
+  });
+});
+
+describe('PasswordAsciiWarning UI Component', () => {
+  it('displays explicit warning alert when password contains Chinese punctuation or non-ASCII chars', () => {
+    const { rerender } = render(<PasswordAsciiWarning password="ValidAscii!2026" />);
+    expect(screen.queryByTestId('password-non-ascii-warning')).toBeNull();
+
+    rerender(<PasswordAsciiWarning password="InvalidPass！2026" />);
+    const warning = screen.getByTestId('password-non-ascii-warning');
+    expect(warning.textContent).toContain('非 ASCII');
+    expect(warning.textContent).toContain('！');
+    expect(warning.textContent).toContain('IMAP/SMTP');
   });
 });
 

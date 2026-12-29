@@ -133,7 +133,9 @@ export interface DomainItem {
   defaultQuotaBytes: number;
   defaultSignatureHtml?: string;
   dkimSelector: string;
+  dkimSelectors: string[];
   mailFromSubdomain: string;
+  sesRegion?: string;
   outboundChannel: OutboundChannel;
   dnsHealth: DnsHealthLevel;
   sendingEnabled: boolean;
