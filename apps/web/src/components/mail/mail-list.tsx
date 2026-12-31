@@ -513,7 +513,7 @@ export function MailList({
                       </div>
 
                       <p className="line-clamp-1 text-[11px] text-muted-foreground">
-                        {item.preview || '（无正文摘要）'}
+                        {item.preview || (item.hasAttachment ? '仅含附件（点击查看或下载）' : '（无正文摘要）')}
                       </p>
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">

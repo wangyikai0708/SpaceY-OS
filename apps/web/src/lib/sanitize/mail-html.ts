@@ -163,6 +163,9 @@ export function sanitizeEmailHtmlWithPurifier(
   images.forEach((img) => {
     const src = (img.getAttribute('src') ?? '').trim();
     const srcset = (img.getAttribute('srcset') ?? '').trim();
+    const alreadyBlocked =
+      img.getAttribute('data-spacey-blocked-img') === '1' ||
+      img.classList.contains('spacey-blocked-img');
     const isRemoteSrc = REMOTE_URL_REGEX.test(src);
     const hasRemoteSrcset = Boolean(srcset) && /https?:\/\/|\/\//i.test(srcset);
 
@@ -173,12 +176,22 @@ export function sanitizeEmailHtmlWithPurifier(
         img.removeAttribute('src');
         img.removeAttribute('srcset');
         img.setAttribute('data-spacey-blocked-img', '1');
+        img.classList.add('spacey-blocked-img');
         if (!img.getAttribute('alt')) {
           img.setAttribute('alt', '已拦截外链图片');
         }
       } else {
+        img.removeAttribute('data-spacey-blocked-img');
+        img.classList.remove('spacey-blocked-img');
         img.setAttribute('referrerpolicy', 'no-referrer');
         img.setAttribute('loading', 'lazy');
+      }
+    } else if (alreadyBlocked && !src) {
+      totalRemoteImageCount += 1;
+      if (!allowRemoteImages) {
+        blockedRemoteImageCount += 1;
+        img.setAttribute('data-spacey-blocked-img', '1');
+        img.classList.add('spacey-blocked-img');
       }
     } else if (src && !SAFE_URI_REGEX.test(src)) {
       img.removeAttribute('src');
@@ -241,12 +254,40 @@ export function sanitizeEmailHtmlWithPurifier(
 }
 
 export function plainTextToSafeHtml(plainText: string): string {
+  if (!plainText || !plainText.trim()) {
+    return '';
+  }
   const escaped = plainText
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
   return `<pre style="white-space:pre-wrap;font-family:inherit;margin:0;">${escaped}</pre>`;
+}
+
+export function extractVisibleTextFromHtml(html: string): string {
+  if (!html) return '';
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[\u200b-\u200d\ufeff\u00a0]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function hasRenderableEmailBody(html: string): boolean {
+  if (!html || !html.trim()) return false;
+  if (extractVisibleTextFromHtml(html).length > 0) return true;
+  return /<(?:img|hr)\b/i.test(html);
+}
+
+export function isImageOnlyBlockedBody(html: string, blockedRemoteImageCount: number): boolean {
+  return blockedRemoteImageCount > 0 && extractVisibleTextFromHtml(html).length === 0;
 }
 
 export function buildSandboxedEmailSrcDoc(params: {

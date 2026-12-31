@@ -10,11 +10,14 @@ import type {
 } from '@/lib/contracts';
 import {
   isDangerousAttachmentFilename,
-  plainTextToSafeHtml,
   sanitizeAttachmentFilename,
 } from '@/lib/sanitize/mail-html';
 import { AppError } from '@/lib/server/http';
-import { sanitizeEmailHtmlServer } from '@/lib/server/sanitize-html';
+import {
+  resolveJmapEmailBody,
+  type JmapBodyPart,
+  type JmapBodyValue,
+} from './body-resolver';
 import {
   buildCompositeMailId,
   formatAttachmentItem,
@@ -64,15 +67,17 @@ interface JmapEmailObject {
   inReplyTo?: string[] | null;
   'header:Delivered-To'?: string | null;
   'header:Authentication-Results'?: string | null;
-  htmlBody?: Array<{ partId: string; type?: string }> | null;
-  textBody?: Array<{ partId: string; type?: string }> | null;
-  bodyValues?: Record<string, { value: string }> | null;
+  htmlBody?: JmapBodyPart[] | null;
+  textBody?: JmapBodyPart[] | null;
+  bodyStructure?: JmapBodyPart | null;
+  bodyValues?: Record<string, JmapBodyValue> | null;
   attachments?: Array<{
     blobId?: string;
     name?: string | null;
     type?: string | null;
     size?: number;
     cid?: string | null;
+    disposition?: string | null;
   }> | null;
 }
 
@@ -587,8 +592,20 @@ export class StalwartJmapClient implements MailProvider {
             'header:Authentication-Results',
             'htmlBody',
             'textBody',
+            'bodyStructure',
             'bodyValues',
             'attachments',
+          ],
+          bodyProperties: [
+            'partId',
+            'blobId',
+            'size',
+            'name',
+            'type',
+            'charset',
+            'disposition',
+            'cid',
+            'subParts',
           ],
           fetchHTMLBodyValues: true,
           fetchTextBodyValues: true,
@@ -643,19 +660,12 @@ export class StalwartJmapClient implements MailProvider {
     }
 
     const base = this.toMailListItem(ctx, email, idToFolder, threadMessages?.length ?? 1);
-    const htmlPartId = email.htmlBody?.[0]?.partId;
-    const textPartId = email.textBody?.[0]?.partId;
-    const rawHtml = (htmlPartId ? email.bodyValues?.[htmlPartId]?.value : '') ?? '';
-    const plainText = (textPartId ? email.bodyValues?.[textPartId]?.value : '') ?? email.preview ?? '';
-
     const allowImages = options.allowRemoteImages || options.senderTrustedForImages;
-    const sanitized = rawHtml.trim()
-      ? sanitizeEmailHtmlServer(rawHtml, { allowRemoteImages: allowImages })
-      : {
-          html: plainTextToSafeHtml(plainText),
-          blockedRemoteImageCount: 0,
-          totalRemoteImageCount: 0,
-        };
+    const resolvedBody = await resolveJmapEmailBody(email, {
+      allowRemoteImages: allowImages,
+      downloadBlobBytes: async (blobId, filename, mimeType) =>
+        this.downloadBlobBytesSafe(ctx, blobId, filename, mimeType, 2 * 1024 * 1024),
+    });
 
     const deliveredToRaw = (email['header:Delivered-To'] ?? '').trim().toLowerCase();
     const matchedOwnRecipient =
@@ -683,15 +693,54 @@ export class StalwartJmapClient implements MailProvider {
       messageIdHeader: email.messageId?.[0],
       inReplyTo: email.inReplyTo?.[0] ?? null,
       authVerification: parseAuthenticationResults(email['header:Authentication-Results']),
-      sanitizedHtml: sanitized.html,
-      plainText,
-      blockedRemoteImageCount: sanitized.blockedRemoteImageCount,
+      sanitizedHtml: resolvedBody.sanitizedHtml,
+      plainText: resolvedBody.plainText,
+      blockedRemoteImageCount: resolvedBody.blockedRemoteImageCount,
       senderTrustedForImages: options.senderTrustedForImages,
       attachments: rawAttachments.map((att) =>
         formatAttachmentItem(ctx.mailboxId, att, isDangerousAttachmentFilename(att.filename)),
       ),
       ...(threadMessages ? { threadMessages } : {}),
     };
+  }
+
+  private async downloadBlobBytesSafe(
+    ctx: AuthorizedMailboxContext,
+    blobId: string,
+    filename: string,
+    mimeType: string,
+    maxBytes: number,
+  ): Promise<Uint8Array | null> {
+    try {
+      const downloaded = await this.downloadBlob(ctx, blobId, filename, mimeType);
+      if (downloaded.sizeBytes !== undefined && downloaded.sizeBytes > maxBytes) {
+        await downloaded.stream.cancel().catch(() => {});
+        return null;
+      }
+      const reader = downloaded.stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return merged;
+    } catch {
+      return null;
+    }
   }
 
   async batchUpdate(
