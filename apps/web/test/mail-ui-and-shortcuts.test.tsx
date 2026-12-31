@@ -141,6 +141,50 @@ describe('SafeHtmlViewer Sandboxed Iframe & Remote Image Controls', () => {
     fireEvent.click(screen.getByText(/始终信任 alice@client.io/));
     expect(onTrustSender).toHaveBeenCalledTimes(1);
   });
+
+  it('renders a compact attachment-only notice instead of a blank iframe when email has no body', () => {
+    render(
+      <ThemeProvider initialAppearance={DEFAULT_APPEARANCE_CONFIG}>
+        <SafeHtmlViewer
+          sanitizedHtml=""
+          plainText=""
+          blockedRemoteImageCount={0}
+          senderTrustedForImages={false}
+          remoteImagesLoadedOnce={false}
+          senderAddress="noreply@example.com"
+          attachmentCount={1}
+          onLoadRemoteImagesOnce={vi.fn()}
+          onTrustSender={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+
+    const notice = screen.getByTestId('empty-body-notice');
+    expect(notice.textContent).toContain('此邮件无正文内容，仅包含 1 个附件');
+    expect(screen.queryByTestId('safe-email-iframe')).toBeNull();
+  });
+
+  it('shows an explicit image-only hint when remote images are blocked and no visible text exists', () => {
+    render(
+      <ThemeProvider initialAppearance={DEFAULT_APPEARANCE_CONFIG}>
+        <SafeHtmlViewer
+          sanitizedHtml='<img data-spacey-blocked-img="1" alt="已拦截外链图片" />'
+          plainText=""
+          blockedRemoteImageCount={1}
+          senderTrustedForImages={false}
+          remoteImagesLoadedOnce={false}
+          senderAddress="promo@example.com"
+          onLoadRemoteImagesOnce={vi.fn()}
+          onTrustSender={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId('remote-image-banner')).toBeTruthy();
+    expect(screen.getByTestId('image-only-blocked-notice').textContent).toContain('仅包含外链图片');
+    const iframe = screen.getByTestId('safe-email-iframe') as HTMLIFrameElement;
+    expect(iframe.getAttribute('srcdoc')).toContain('data-spacey-blocked-img="1"');
+  });
 });
 
 describe('TiptapComposer UI Interactions & DNS Sending Lock', () => {

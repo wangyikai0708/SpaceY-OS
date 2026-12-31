@@ -374,6 +374,7 @@ export function MailReader({
           senderTrustedForImages={detail.senderTrustedForImages}
           remoteImagesLoadedOnce={remoteImagesLoadedOnce}
           senderAddress={detail.from.address}
+          attachmentCount={detail.attachments.length}
           onLoadRemoteImagesOnce={onLoadRemoteImagesOnce}
           onTrustSender={onTrustSender}
           trustingSender={trustingSender}

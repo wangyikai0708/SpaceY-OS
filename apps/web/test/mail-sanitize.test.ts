@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSandboxedEmailSrcDoc,
+  hasRenderableEmailBody,
   isDangerousAttachmentFilename,
+  isImageOnlyBlockedBody,
+  plainTextToSafeHtml,
   sanitizeAttachmentFilename,
 } from '@/lib/sanitize/mail-html';
 import { sanitizeEmailHtmlServer } from '@/lib/server/sanitize-html';
@@ -89,5 +92,27 @@ describe('DOMPurify Email Sanitization & XSS Security Boundary', () => {
     expect(safe).not.toContain('\n');
     expect(safe).not.toContain('"');
     expect(safe).not.toContain('/');
+  });
+
+  it('returns empty string for empty plainText, preserves data-spacey-blocked-img across passes, and detects empty/image-only bodies', () => {
+    expect(plainTextToSafeHtml('')).toBe('');
+    expect(plainTextToSafeHtml('   \n\t  ')).toBe('');
+    expect(hasRenderableEmailBody('')).toBe(false);
+    expect(hasRenderableEmailBody('<pre style="margin:0;"></pre>')).toBe(false);
+    expect(hasRenderableEmailBody('<div>&nbsp;</div>')).toBe(false);
+    expect(hasRenderableEmailBody('<p>Hello</p>')).toBe(true);
+
+    const imageOnly = '<img src="https://cdn.example/flyer.png" data-evil="1" />';
+    const firstPass = sanitizeEmailHtmlServer(imageOnly, { allowRemoteImages: false });
+    expect(firstPass.blockedRemoteImageCount).toBe(1);
+    expect(firstPass.html).toContain('data-spacey-blocked-img="1"');
+    expect(firstPass.html).not.toContain('data-evil');
+
+    // Second sanitization pass (mirroring client defense-in-depth) preserves blocked marker and count
+    const secondPass = sanitizeEmailHtmlServer(firstPass.html, { allowRemoteImages: false });
+    expect(secondPass.blockedRemoteImageCount).toBe(1);
+    expect(secondPass.html).toContain('data-spacey-blocked-img="1"');
+    expect(hasRenderableEmailBody(secondPass.html)).toBe(true);
+    expect(isImageOnlyBlockedBody(secondPass.html, secondPass.blockedRemoteImageCount)).toBe(true);
   });
 });
